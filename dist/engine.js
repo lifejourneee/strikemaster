@@ -33,6 +33,11 @@ function playerPoint([x,y]){
  default:return [x,y]
  }
 }
+// The first leg must clear the player's half-stripe. Later legs may return.
+function crossesFrontEdge(contact){
+ const depth=stripe==='left'||stripe==='right'?bw:bh
+ return playerPoint(contact)[1] < baseY-15.9*depth/740-1e-8
+}
 function setSize(width=740,height=740){
  bw=width;bh=height
  square=[[0,0],[bw,0],[bw,bh],[0,bh]]

@@ -27,12 +27,16 @@ function traceAim(x,deg,items){
  if(items.some(o=>D(p,o.p)<36.4))return {...out,reason:'Position blocked'}
  for(let i=0;i<=3;i++){
   let hit=firstEvent(p,v,items,20.5)
+  if(i===0&&!crossesFrontEdge(hit.p)){
+   return {...out,reason:'Cross your front baseline before hitting a coin or cushion'}
+  }
   p=hit.p;out.line.push(p)
   if(hit.pocket!=null)return {...out,reason:'Striker enters pocket'}
   if(hit.coin){
    let n=unit(p,hit.coin.p)
    const end=firstEvent(hit.coin.p,n,items,15.9,hit.coin)
-   return {...out,coin:hit.coin,end,cut:Math.acos(Math.max(-1,Math.min(1,dot(v,n))))/rad}
+   const cut=Math.acos(Math.max(-1,Math.min(1,dot(v,n))))/rad
+   return {...out,coin:hit.coin,end,cut}
   }
   const axis=hit.wall>>1
   if(i===3)return {...out,reason:'No hit within 3 rebounds'}

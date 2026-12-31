@@ -8,15 +8,17 @@ const sequences=paths()
 function legalStart(x){
  return x===leftEnd||x===rightEnd||(x>=lo&&x<=hi)
 }
-function solve(coins,side,fixed=null){
+function solve(coins,side,fixed=null,target=null,nearest=false){
  let results=[],starts=[leftEnd,rightEnd];for(let x=lo;x<=hi;x+=3)starts.push(x)
  if(fixed!==null)starts=legalStart(fixed)?[fixed]:[]
  for(let c of coins){
- if(c.dark!==side||pockets.some(q=>D(c.p,q)<15))continue
- let others=coins.filter(z=>z!==c),p=c.p
+ if((target&&c!==target)||c.dark!==side||pockets.some(q=>D(c.p,q)<15))continue
+ const p=c.p
  for(let [pi,pocket] of pockets.entries()){
- let dir=unit(p,pocket),g=plus(p,dir,-36.4)
- if(g.some((x,i)=>x<20.5||x>walls[2*i+1])||others.some(z=>near(p,pocket,z.p,32.5)))continue
+ const dir=unit(p,pocket),others=coins.filter(o=>o!==c)
+ if(others.some(o=>near(p,pocket,o.p,32.5)))continue
+ const g=plus(p,dir,-36.4)
+ if(g.some((x,i)=>x<20.5||x>walls[2*i+1]))continue
  for(let seq of sequences){
  let end=seq.reduceRight(reflect,g),best
  for(let x of starts){
@@ -30,12 +32,12 @@ function solve(coins,side,fixed=null){
  angles.push(Math.acos(Math.min(1,Math.abs(unit(a,hit)[j])))/rad)
  line.push(hit);a=hit;b=reflect(b,i)
  }
- if(!valid||D(a,g)<1)continue
+ if(!valid||!crossesFrontEdge(line[1]??g)||D(a,g)<1)continue
  let cos=dot(unit(a,g),dir)
  if(!(cos>.19))continue
  line.push(g)
  if(line.slice(1).some((z,i)=>pockets.some(q=>near(line[i],z,q,24))||others.some(o=>near(line[i],z,o.p,37))||(i<line.length-2&&near(line[i],z,p,36.5))))continue
- let cut=Math.acos(Math.min(cos,1))/rad,score=seq.length*550+D(start,end)+D(p,pocket)+cut*10
+ let cut=Math.acos(Math.min(cos,1))/rad,score=D(start,end)+D(p,pocket)+(nearest?0:seq.length*550+cut*10)
  if(!best||score<best.score){
  let [dx,dy]=sub(playerPoint(line[1]),playerPoint(start)),angle=Math.atan2(-dy,dx)/rad
  best={score,line,angles,angle,cut,seq,p,pi,pocket,x}

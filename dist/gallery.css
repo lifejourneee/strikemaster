@@ -76,3 +76,16 @@ body:has(#viewer[open]){overflow:hidden}
  .photo-actions .btn{flex:1;padding:10px 4px;gap:6px}
 }
 #surface.aiming #grip{clip-path:circle(21px)}
+.playRow{display:flex;gap:9px;margin-bottom:10px}
+.playRow #manual{flex:1;width:auto;margin:0}
+.shoot,#viewer .shoot{background:#ffdb44;color:#112b26;border:0;min-height:44px;min-width:106px;display:flex;align-items:center;justify-content:center;gap:9px}
+.shoot:before{content:"";border:6px solid transparent;border-left:10px solid currentColor;border-right:0}
+.shoot.playing:before{border:0;background:currentColor;width:10px;height:10px;border-radius:2px}
+.shoot:disabled{opacity:.45;cursor:default}
+#viewer .shoot{margin:0 auto 10px}
+#full{max-height:calc(95dvh - 262px)}
+#surface.playing #grip,#surface.playing #aimGrip{visibility:hidden}
+
+
+.playerRow{flex-wrap:wrap;margin-bottom:12px}
+.playerColor{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:14px;font-weight:600}
