@@ -36,8 +36,34 @@ function drawPiece(c,p,dark,r=15.9){
  }
  c.restore()
 }
+// Draw the starting disc in photo coordinates, including the two grip chevrons.
+function drawStriker(c,p){
+ c.save()
+ c.setLineDash([])
+ const radius=D(proj(p),proj([p[0]+20.5,p[1]]))
+ c.beginPath()
+ for(let i=0;i<48;i++){
+  const a=i*Math.PI/24
+  c.lineTo(...proj(plus(p,[Math.cos(a),Math.sin(a)],20.5)))
+ }
+ c.closePath()
+ c.fillStyle=yellow
+ c.fill()
+ c.lineWidth=Math.max(1,radius*.24);c.strokeStyle='#fff9db';c.stroke()
+ c.lineWidth=Math.max(.8,radius*.14);c.strokeStyle='#102720';c.stroke()
+ c.lineCap=c.lineJoin='round'
+ c.beginPath()
+ for(const sign of [-1,1]){
+  for(const [i,[a,b]] of [[6,-6],[12,0],[6,6]].entries()){
+   const point=proj(plus(p,['left','right'].includes(stripe)?[b,sign*a]:[sign*a,b]))
+   if(i)c.lineTo(...point);else c.moveTo(...point)
+  }
+ }
+ c.stroke()
+ c.restore()
+}
 function drawPieces(c,moving){
- for(const o of coins)if(o!==tagged&&o.p!==moving)drawPiece(c,o.p,o.dark)
+ for(const o of coins)if(o.p!==moving)drawPiece(c,o.p,o.dark)
 }
 // Detect exclusively from the camera pixels, without any drawn markings.
 function detectPhoto(){
@@ -82,11 +108,11 @@ function stopShot(){
  canvas.getContext('2d').drawImage(snapshot,0,0)
  $('surface').classList.remove('playing')
  button.classList.remove('playing')
- button.textContent='Shoot'
+ button.textContent='Strike'
 }
 function playShot(canvas,button,s){
  if(playingShot){const same=playingShot.button===button;stopShot();if(same)return}
- if(!s||s.blocked||drag||editing||marking)return
+ if(!s||s.blocked||drag||(editing&&canvas===board))return
  const route=shotPath(s)
  if(!route.legs.length)return
  const snapshot=document.createElement('canvas'),base=document.createElement('canvas')
@@ -94,6 +120,7 @@ function playShot(canvas,button,s){
  snapshot.getContext('2d').drawImage(canvas,0,0)
  const bg=base.getContext('2d'),c=canvas.getContext('2d'),u=Math.min(w,h)/750
  bg.drawImage(img,0,0,w,h)
+ drawGuides(bg,s,u)
  function guide(points,col){
   bg.beginPath()
   for(const p of points)bg.lineTo(...proj(p))
@@ -145,26 +172,34 @@ function playShot(canvas,button,s){
  state.id=requestAnimationFrame(tick)
 }
 function setupPlayback(){
-$('shoot').onclick=()=>playShot(board,$('shoot'),boardShot)
-$('shootFull').onclick=()=>playShot(full,$('shootFull'),shots[current])
+$('strike').onclick=()=>playShot(board,$('strike'),boardShot)
+$('strikeFull').onclick=()=>playShot(full,$('strikeFull'),shots[current])
 $('viewer').addEventListener('close',stopShot)
 document.addEventListener('pointerdown',e=>{if(playingShot&&!playingShot.button.contains(e.target))stopShot()},true)
 document.addEventListener('keydown',e=>{if(playingShot&&e.key==='Escape')stopShot()})
 }
 const $=id=>document.getElementById(id),board=$('board'),ctx=board.getContext('2d'),yellow='#ffdb44',mint='#42ffcb'
-let manualCoins=false
+let manualCoins=false,frameWidth=60
 function applySize(){
  const width=Math.round(Number($('widthCm').value||74)*10)
  const height=Math.round(Number($('heightCm').value||74)*10)
  $('dimensions').textContent=(width/10)+' × '+(height/10)+' cm'
  $('sizePanel').open=false
- if(width===bw&&height===bh)return
+ const oldFrame=frameWidth
+ frameWidth=Math.round(Number($('frameCm').value||6)*10)
+ if(width===bw&&height===bh){
+  if(proj&&oldFrame!==frameWidth){
+   paint(ctx,boardShot)
+   if(!$('collection').hidden)more()
+  }
+  return
+ }
  const oldWidth=span,oldProj=proj
  setSize(width,height)
  if(!oldProj)return
  pending=drag=null
  if(fixed!==null)fixed=snap(fixed*span/oldWidth)
- if(manualCoins||tagged){
+ if(manualCoins){
   proj=map4(square,corners);back=map4(corners,square)
   for(let coin of coins)coin.p=back(oldProj(coin.p))
   if(editing)correct();else recalc()
@@ -180,24 +215,25 @@ let img,w,h,proj,back,coins=[],corners=[],shots=[],mode=0,editing=false,version=
 const heading=s=>(s.seq.length?['','Single','Double','Triple'][s.seq.length]+' rebound':'Direct shot')
 const aim=s=>(Math.min(Math.abs(s.angle),180-Math.abs(s.angle))).toFixed(1)+'° '+(s.angle<0?'back':'forward')+' '+(Math.abs(s.angle)>90?'left':'right')
 const pocketName=s=>['top left','top right','bottom right','bottom left'][s.pi]
-let fixed=null, marking=false, tagged=null, resumeAim=null
+let fixed=null
 const slide=$('slide'),grip=$('grip')
-let drag=null,frame=0,pending=null
+let drag=null,frame=0,pending=null,gripPos=null
 const snap=x=>x<leftEnd+19?leftEnd:x>rightEnd-19?rightEnd:Math.max(lo,Math.min(hi,Math.round(x)))
 // Preview an available spot without changing automatic placement.
 function editStrikerPosition(x){
  const preferred=snap(x??span/2)
- const free=pos=>!coins.some(o=>o!==tagged&&D(startPoint(pos),o.p)<37)
+ const free=pos=>!coins.some(o=>D(startPoint(pos),o.p)<37)
  if(free(preferred))return preferred
  const positions=[leftEnd,rightEnd]
  for(let pos=lo;pos<=hi;pos++)positions.push(pos)
  return positions.sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred)).find(free)
 }
 function syncSlider(x){
- const off=editing||marking||!proj
+ const off=editing||!proj
  $('rail').hidden=off
  if(editing&&proj&&!drag)x=editStrikerPosition(x)
- grip.hidden=marking||!proj||x==null
+ grip.hidden=!proj||x==null
+ gripPos=grip.hidden?null:x
  if(off&&grip.hidden)return
  let pos=x??Math.round(span/2),[a,b]=proj(startPoint(pos))
  grip.style.left=100*a/w+'%'
@@ -215,7 +251,7 @@ function preview(x){
   frame=0
   if(pending===null)return
   let x=pending
-  if(coins.some(o=>o!==tagged&&D(startPoint(x),o.p)<37)){
+  if(coins.some(o=>D(startPoint(x),o.p)<37)){
    $('hint').textContent='Blocked by a coin'
    syncSlider(fixed??shots[0]?.x)
    return
@@ -224,22 +260,23 @@ function preview(x){
   fixed=x
   if(manual){refreshAnglePosition();return}
   clear();placement()
-  shots=solve(coins.filter(o=>o!==tagged),$('color').selectedIndex===0,x,focusCoin)
+  shots=solve(coins,$('color').selectedIndex===0,x,focusCoin)
   paint(ctx,shots[0])
   $('title').textContent=shots.length?heading(shots[0]):'No clear route'
   $('msg').textContent=shots.length?aim(shots[0])+' · '+pocketName(shots[0])+' pocket':'Slide to another position.'
  })
 }
 function refreshAnglePosition(){
+ closeGallery()
  restoreX=fixed
  placement()
- shots=solve(coins.filter(o=>o!==tagged),$('color').selectedIndex===0,fixed)
+ shots=solve(coins,$('color').selectedIndex===0,fixed,focusCoin)
  drawAim()
 }
 function finishSlide(){
  if(pending===null)return
  let x=pending
- if(!coins.some(o=>o!==tagged&&D(startPoint(x),o.p)<37))fixed=x
+ if(!coins.some(o=>D(startPoint(x),o.p)<37))fixed=x
  if(manual){pending=null;refreshAnglePosition();return}
  recalc()
 }
@@ -288,6 +325,7 @@ function moveGrip(e){
   pending=null
   $('aimGrip').hidden=true
   drag.free=true
+  gripPos=null
   grip.style.left=Math.max(0,Math.min(100,100*x/w))+'%'
   grip.style.top=Math.max(0,Math.min(100,100*y/h))+'%'
   $('hint').textContent='Drop on a highlighted stripe'
@@ -297,7 +335,7 @@ function moveGrip(e){
  const changed=target.side!==stripe||drag.free
  drag.free=false
  if(target.side!==stripe)chooseSide(target.side)
- if(coins.some(o=>o!==tagged&&D(startPoint(target.pos),o.p)<37)){
+ if(coins.some(o=>D(startPoint(target.pos),o.p)<37)){
   $('aimGrip').hidden=true
   pending=null;drag.blocked=true
   syncSlider(target.pos)
@@ -334,7 +372,7 @@ grip.onpointerup=grip.onlostpointercapture=grip.onpointercancel=e=>{
  if(e.type!=='pointerup'||original.free||original.blocked){
   chooseSide(original.origin);fixed=original.originalX;if(manual)refreshAnglePosition();else recalc();return
  }
- if(stripe!==original.origin&&!manualCoins&&!tagged){
+ if(stripe!==original.origin&&!manualCoins){
   const next=pending
   const detected=detectPhoto()
   if(detected.some(o=>D(startPoint(next),o.p)<37)){
@@ -353,63 +391,65 @@ $('stripes').onchange=e=>{
  pending=drag=null
  fixed=ratio===null?null:snap(ratio*span)
  if(!proj)return
- if(!manualCoins&&!tagged){
+ if(!manualCoins){
   coins=detectPhoto()
  }
- if(fixed!==null&&coins.some(o=>o!==tagged&&D(startPoint(fixed),o.p)<37))fixed=null
+ if(fixed!==null&&coins.some(o=>D(startPoint(fixed),o.p)<37))fixed=null
  if(focusCoin)focusCoin=coins.find(o=>o.dark===focusCoin.dark&&D(o.p,focusCoin.p)<16)||null
  if(manual&&fixed!==null){
   refreshAnglePosition();return
  }
- if(marking){placement();paint(ctx)}
- else if(editing)correct()
+ if(editing)correct()
  else recalc()
 }
 function placement(){
  targetHint()
- $('manual').disabled=editing||marking||!proj
+ $('manual').disabled=editing||!proj
  syncSlider(fixed??shots[0]?.x)
- $('mark').disabled=editing||!proj
- $('mark').textContent=marking?'Cancel':fixed===null?'Mark striker':'Move striker'
- $('mark').setAttribute('aria-pressed',String(marking))
- $('auto').hidden=marking||fixed===null||!proj
- $('hint').textContent=editing?(!proj?'Set the board corners':grip.hidden?'No clear striker position':fixed===null?'Striker · Auto':'Striker · Fixed'):marking?'Tap the yellow line or either end ring.':fixed===null?'Automatic placement':(fixed/10).toFixed(1)+' cm from your left · Fixed'
+ $('hint').textContent=!proj?'Select board area':fixed===null?'Drag the striker':(fixed/10).toFixed(1)+' cm from your left'
 }
-$('mark').onclick=()=>{
- if(marking){recalc();return}
- resumeAim=manual?{bearing}:null
- marking=true;clear();placement();paint(ctx)
- $('status').textContent='Striker position'
- $('title').textContent='Mark the centre'
- $('msg').textContent='Tap where the centre of your striker sits. The marker snaps to the baseline. All shots will start there.'
- $('edit').hidden=true
-}
-$('auto').onclick=()=>{fixed=null;if(editing)previewCorrection();else recalc()}
-// Draw the cushion normal through each rebound in board coordinates.
-function drawGuides(c,s,u){
- const {line,seq}=s.trace||s
- if(!seq.length)return
- const size=Math.max(1.4,2.2*u)
+// Project both the starting position and rebound normals to the wooden edges.
+function drawGuides(c,s,u,position=null){
+ if(!guidesVisible)return
+ const route=s?.trace||s
+ const start=route?.line[0]??(position==null?null:startPoint(position))
+ if(!start)return
+ const size=Math.max(1.6,2.6*u)
  c.save()
- c.lineCap='round'
- c.lineWidth=size
- c.strokeStyle='rgba(45,105,83,.88)'
- c.setLineDash([0.1,3.5*size])
- c.beginPath()
- seq.forEach((wall,i)=>{
-  const [x,y]=line[i+1]
-  const horizontal=wall<2
-  c.moveTo(...proj(horizontal?[0,y]:[x,0]))
-  c.lineTo(...proj(horizontal?[bw,y]:[x,bh]))
- })
- c.stroke()
+ c.lineCap='butt'
+ function normal([x,y],wall){
+  const f=frameWidth
+  const a=proj(wall<2?[-f,y]:[x,-f])
+  const b=proj(wall<2?[bw+f,y]:[x,bh+f])
+  const length=D(a,b)
+  if(!Number.isFinite(length)||length<1)return
+  // Fit whole dashes between the two projected outer edges.
+  const count=Math.max(2,Math.round((length/size+3)/9))
+  const unit=length/(9*count-3)
+  c.setLineDash([6*unit,3*unit])
+  c.beginPath()
+  c.moveTo(...a)
+  c.lineTo(...b)
+  c.lineWidth=size*1.55
+  c.strokeStyle='rgba(31,24,14,.32)'
+  c.stroke()
+  c.lineWidth=size
+  c.strokeStyle='#fff'
+  c.stroke()
+ }
+ normal(start,['left','right','top','bottom'].indexOf(stripe))
+ route?.seq.forEach((wall,i)=>normal(route.line[i+1],wall))
  c.restore()
 }
 function paint(c,s){
  if(playingShot?.canvas===c.canvas)stopShot()
  if(c===ctx&&editing&&proj&&!drag&&!coinDrag)syncSlider(fixed??shots[0]?.x)
- if(c===ctx){boardShot=s;$('shoot').disabled=!!s?.blocked||!(s?.line?.length>1||s?.trace?.line?.length>1)}
+ if(c===ctx){boardShot=s;$('strike').disabled=!!s?.blocked||!(s?.line?.length>1||s?.trace?.line?.length>1)}
  c.canvas.width=w;c.canvas.height=h;c.drawImage(img,0,0,w,h)
+ if(c===ctx){
+  syncDragZones()
+  $('showShots').disabled=!proj||!shots.length||!!coinDrag?.moved
+ }
  let u=Math.min(w,h)/750
  c.lineCap='round';c.lineJoin='round'
  function path(points,col,size,fill=false){
@@ -424,8 +464,8 @@ function paint(c,s){
  function arrow(a,b,col){
  path([a,b],col,3.5);let v=unit(a,b),m=plus(a,v,D(a,b)*.59),z=plus(m,v,-13*u),n=[v[1],-v[0]]
  path([plus(z,n,6*u),m,plus(z,n,-6*u),plus(z,n,6*u)],col,1.5,true)}
- if(!proj){for(let [i,p] of corners.entries())label(p,String(i+1),yellow,-18);return}
- if(s?.trace||s?.line?.length>1)drawGuides(c,s,u)
+ if(!proj){if(area)drawArea(c);return}
+ drawGuides(c,s,u,gripPos)
  if(c===ctx&&coinDrag?.moved){
   const {piece,next,valid}=coinDrag
   drawPieces(c,piece.p)
@@ -436,7 +476,7 @@ function paint(c,s){
   return
  }
  drawPieces(c)
- if(focusCoin&&!marking)ring(focusCoin.p,23,'#ffffff')
+ if(focusCoin)ring(focusCoin.p,23,'#ffffff')
  if(drag&&c===ctx){
   const active=stripe
   for(const side of ['bottom','left','top','right']){
@@ -448,17 +488,11 @@ function paint(c,s){
   setStripe(active)
   if(drag.free||drag.blocked)return
  }
- if(marking){
- path([proj(startPoint(lo)),proj(startPoint(hi))],yellow,4)
- for(let x of [leftEnd,rightEnd])ring(startPoint(x),20.5,yellow)
- if(fixed!==null)ring(startPoint(fixed),20.5,mint)
- return
- }
  if(s?.trace){
   const t=s.trace,points=t.line.map(proj),red='#ff785f'
   const segment=(a,b,col)=>{if(D(a,b)>1)arrow(a,b,col)}
   for(let i=1;i<points.length;i++)segment(points[i-1],points[i],yellow)
-  if(c!==ctx)ring(t.line[0],20.5,yellow)
+
 
   if(s.blocked){
    ring(t.coin.p,17,red)
@@ -473,23 +507,25 @@ function paint(c,s){
   }else ring(t.line.at(-1),8,red)
   label(points[0],s.angle,yellow,stripe==='top'?48:-84)
   if(t.coin&&!s.blocked)label(proj(t.coin.p),'Cut '+t.cut.toFixed(1)+'°',s.eligible?mint:red,44)
+  if(c!==ctx)drawStriker(c,t.line[0])
   t.angles.forEach((a,i)=>{ring(t.line[i+1],6,yellow);label(points[i+1],a.toFixed(1)+'°',yellow,t.seq[i]===2?35:-62)})
   return
  }
- if(!s){if(c!==ctx&&fixed!==null&&!editing)ring(startPoint(fixed),20.5,yellow);path([...square,square[0]].map(proj),'white',2);return}
+ if(!s){if(c!==ctx&&fixed!==null&&!editing)drawStriker(c,startPoint(fixed));path([...square,square[0]].map(proj),'white',2);return}
  let pts=s.line.map(proj)
  for(let i=1;i<pts.length;i++)arrow(pts[i-1],pts[i],yellow)
- arrow(proj(s.p),proj(s.pocket),mint);if(c!==ctx)ring(s.line[0],20.5,yellow);ring(s.p,16,mint);c.setLineDash([5*u,6*u]);ring(s.line.at(-1),20.5,'white');c.setLineDash([])
+ arrow(proj(s.p),proj(s.pocket),mint);ring(s.p,16,mint);c.setLineDash([5*u,6*u]);ring(s.line.at(-1),20.5,'white');c.setLineDash([])
  label(pts[0],aim(s),yellow,stripe==='top'?48:-84);label(proj(s.p),'Cut '+s.cut.toFixed(1)+'°',mint,44)
+ if(c!==ctx)drawStriker(c,s.line[0])
  s.angles.forEach((a,i)=>{ring(s.line[i+1],6,yellow);label(pts[i+1],a.toFixed(1)+'°',yellow,s.seq[i]===2?35:-62)})
 }
-function clear(){cancelPieceTap();if(manual)stopAim();version++;observer?.disconnect();$('collection').hidden=true;board.classList.remove('zoomable');board.tabIndex=-1;board.removeAttribute('aria-label');$('ask').hidden=true;$('gallery').replaceChildren();$('result').innerHTML='';$('msg').textContent='';$('save').disabled=true}
+function clear(){cancelPieceTap();if(manual)stopAim();closeGallery();board.classList.remove('zoomable');board.tabIndex=-1;board.removeAttribute('aria-label');$('result').innerHTML='';$('msg').textContent='';$('save').disabled=true}
 function targetHint(){
  const own=$('color').selectedIndex===0?'black':'gold'
- $('targetHint').textContent=editing?(proj?(recolor?'Tap a coin to switch its colour.':focusCoin?'Tap the selected coin to clear it or choose another '+own+' coin.':'Tap a '+own+' coin to see its trajectory. Drag a coin or the striker to move it.'):'Mark the four board corners to show the striker.'):marking?'Choose a striker position.':focusCoin?'Target selected. Tap it again to clear or choose another '+own+' coin.':'Tap a '+own+' coin to target it. Drag any coin to move it.'
+ $('targetHint').textContent=editing?(proj?(recolor?'Tap a coin to switch its colour.':focusCoin?'Tap the selected coin to clear it or choose another '+own+' coin.':'Tap a '+own+' coin to see its trajectory. Drag a coin or the striker to move it.'):'Drag the centre to move the frame or a corner to adjust it. Swipe elsewhere to scroll.'):focusCoin?'Target selected. Tap it again to clear or choose another '+own+' coin.':'Tap a '+own+' coin to target it. Drag any coin to move it.'
 }
 function chooseTarget(piece){
- if(!piece||marking)return
+ if(!piece)return
  if(piece.dark!==($('color').selectedIndex===0)){
   $('targetHint').textContent=(piece.dark?'Black':'Gold')+' coins block your shot. Select a '+(piece.dark?'gold':'black')+' coin.'
   return
@@ -498,30 +534,25 @@ function chooseTarget(piece){
  focusCoin=focusCoin===piece?null:piece
  if(editing)return previewCorrection()
  if(!manual)return recalc()
+ closeGallery()
+ shots=solve(coins,$('color').selectedIndex===0,fixed,focusCoin)
  drawAim()
  if(focusCoin&&closest)updateBearing(closest.angle)
 }
 function recalc(){
- if(focusCoin&&(!coins.includes(focusCoin)||focusCoin===tagged))focusCoin=null
- const previous=marking&&resumeAim
- resumeAim=null
+ if(focusCoin&&(!coins.includes(focusCoin)))focusCoin=null
  pending=null;drag=null
  clear();editing=false;$('edit').hidden=false;$('tools').hidden=true
- marking=false;placement()
- if(previous){
-  $('manual').click()
-  updateBearing(previous.bearing,true)
-  return
- }
- const active=coins.filter(o=>o!==tagged)
+ placement()
+ const active=coins
  shots=solve(active,$('color').selectedIndex===0,fixed,focusCoin)
  let s=shots[0];syncSlider(fixed??s?.x);paint(ctx,s)
  $('status').textContent=active.length+' coin'+(active.length===1?'':'s')+' detected'
- if(!s){$('title').textContent='No clear route';$('msg').textContent=focusCoin?'No clear route to this coin. Move the striker or choose another target.':fixed!==null?'No route found here. Move the striker or choose Auto to search the baseline.':'Check your colour and correct any missed or extra coins.';return}
+ if(!s){$('title').textContent='No clear route';$('msg').textContent=focusCoin?'No clear route to this coin. Move the striker or choose another target.':fixed!==null?'No route found here. Drag the striker to another position.':'Check your colour and correct any missed or extra coins.';return}
  board.classList.add('zoomable');board.tabIndex=0;board.setAttribute('aria-label','Open shot carousel');$('title').textContent=heading(s)
  $('save').disabled=false
  $('result').innerHTML='<p>Aim for the '+pocketName(s)+' pocket in the photo. Drag the yellow marker along this stripe or onto another one.</p><article>'+[['From your left',(s.x/10).toFixed(1)+' cm'],['Aim from baseline',aim(s)],['Cut angle',s.cut.toFixed(1)+'°'],...(s.seq.length?[['Cushions (photo)',s.seq.map(i=>names[i]).join(' → ')]]:[])].map(([k,v])=>'<div class=row><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</article>'
- if(shots.length>1){$('ask').hidden=false;$('ask').innerHTML='<b>See '+(shots.length-1)+' more shot '+(shots.length===2?'image':'images')+'?</b><br><button id=yes class=primary>Show all shot cards</button>';$('yes').onclick=more}
+
 }
 const viewer=$('viewer'),full=$('full'),scratch=document.createElement('canvas')
 let current=0,observer
@@ -537,7 +568,7 @@ function saveShot(i){
 }
 function viewShot(i){
  stopShot()
- if(editing||marking||!shots.length)return
+ if(!shots.length)return
  current=(i+shots.length)%shots.length
  let s=shots[current]
  $('counter').textContent=(current+1)+' / '+shots.length
@@ -566,24 +597,62 @@ full.ontouchend=e=>{
  startTouch=null
 }
 board.onkeydown=e=>{if(manual)return;
- if(!editing&&!marking&&(e.key==='Enter'||e.key===' ')){e.preventDefault();viewShot(0)}
+ if(!editing&&(e.key==='Enter'||e.key===' ')){e.preventDefault();viewShot(0)}
+}
+function closeGallery(){
+ version++
+ observer?.disconnect()
+ $('collection').hidden=true
+ $('showShots').setAttribute('aria-expanded','false')
+ $('gallery').replaceChildren()
+}
+$('showShots').onclick=()=>more()
+$('hide').onclick=()=>{
+ closeGallery()
+ $('showShots').focus()
+ $('placement').scrollIntoView({block:'center'})
+}
+function drawCard(cv){
+   paint(scratch.getContext('2d'),shots[Number(cv.dataset.index)])
+   let scale=Math.min(1,600/Math.max(w,h))
+   cv.width=Math.round(w*scale);cv.height=Math.round(h*scale)
+   cv.getContext('2d').drawImage(scratch,0,0,cv.width,cv.height)
+}
+const guideKey='strikemaster.whiteGuides'
+let guidesVisible=true
+try{guidesVisible=localStorage.getItem(guideKey)!=='off'}catch{}
+function syncGuides(){
+ $('guides').checked=$('guidesFull').checked=guidesVisible
+ $('guideLegend').hidden=!guidesVisible
+}
+syncGuides()
+$('guides').onchange=$('guidesFull').onchange=e=>{
+ guidesVisible=e.target.checked
+ syncGuides()
+ try{localStorage.setItem(guideKey,guidesVisible?'on':'off')}catch{}
+ stopShot()
+ if(!img||!proj)return
+ paint(ctx,boardShot)
+ if(viewer.open)paint(full.getContext('2d'),shots[current])
+ if(!$('collection').hidden){
+  for(const cv of document.querySelectorAll('#gallery canvas[data-index]')){
+   if(cv.width&&shots[Number(cv.dataset.index)])drawCard(cv)
+  }
+ }
 }
 function more(){
+ if(!shots.length)return
+ closeGallery()
  $('collection').hidden=false
- $('ask').innerHTML='<button class="primary" id="jump">View all '+shots.length+' shots ↓</button>'
- $('jump').onclick=()=>$('collection').scrollIntoView()
+ $('showShots').setAttribute('aria-expanded','true')
  $('count').textContent='All shots ('+shots.length+')'
- $('hide').onclick=()=>{recalc();board.focus()}
  const token=version
  observer=new IntersectionObserver(entries=>{
   if(token!==version)return
   for(let entry of entries){
    let cv=entry.target
    if(!entry.isIntersecting){cv.width=0;cv.height=0;continue}
-   paint(scratch.getContext('2d'),shots[Number(cv.dataset.index)])
-   let scale=Math.min(1,600/Math.max(w,h))
-   cv.width=Math.round(w*scale);cv.height=Math.round(h*scale)
-   cv.getContext('2d').drawImage(scratch,0,0,cv.width,cv.height)
+   drawCard(cv)
   }
  },{rootMargin:'400px'})
  let list=document.createDocumentFragment()
@@ -598,7 +667,7 @@ function more(){
   list.append(el)
  })
  $('gallery').replaceChildren(list)
- $('jump').onclick()
+ $('collection').scrollIntoView({block:'start'})
 }
 let recolor=false
 function setRecolor(value){
@@ -609,14 +678,15 @@ function setRecolor(value){
 }
 $('recolor').onclick=()=>setRecolor(!recolor)
 function previewCorrection(){
+ closeGallery()
  const side=$('color').selectedIndex===0
- const active=coins.filter(o=>o!==tagged)
+ const active=coins
  if(focusCoin&&(!active.includes(focusCoin)||focusCoin.dark!==side))focusCoin=null
  shots=solve(active,side,fixed,focusCoin,true)
  const best=shots[0]
  placement()
  paint(ctx,best)
- $('status').textContent=focusCoin?'Selected target':'Auto target'
+ $('status').textContent=focusCoin?'Selected target':'Suggested target'
  $('title').textContent=best?heading(best):'No clear route'
  $('msg').textContent=best?aim(best)+' · '+pocketName(best)+' pocket':
   !active.some(o=>o.dark===side)?'Add a coin of your colour or switch sides.':
@@ -625,7 +695,7 @@ function previewCorrection(){
 function correct(){
  if(!editing||!proj)focusCoin=null
  pending=null;drag=null
- clear();marking=false;editing=true;setRecolor(false)
+ clear();editing=true;setRecolor(false)
  $('edit').hidden=true;$('tools').hidden=false;$('done').disabled=$('recolor').disabled=!proj
  if(proj){
   $('result').textContent='Choose Black or Gold and tap an empty spot to add a coin. Double-tap or double-click a coin to remove it.'
@@ -635,8 +705,8 @@ function correct(){
  shots=[]
  placement()
  $('status').textContent='Adjust photo'
- $('title').textContent='Mark the corners'
- $('msg').textContent='Tap the inner playing corners clockwise, starting at top left. Next point '+(corners.length+1)+' of 4.'
+ $('title').textContent='Select board area'
+ $('msg').textContent='Keep the pockets inside the outline and the wooden frame outside.'
  paint(ctx)
 }
 function calibrate(){
@@ -644,7 +714,7 @@ function calibrate(){
  if(!Number.isFinite(proj([bw/2,bh/2])[0])||corners.some((a,i)=>{let b=corners[(i+1)%4],d=corners[(i+2)%4];return (b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])<.025*w*h})){reset();return}
  manualCoins=false;coins=detectPhoto();recalc()
 }
-function reset(){fixed=tagged=null;proj=null;corners=[];coins=[];correct()}
+function reset(){proj=null;corners=[];beginArea()}
 // Wait only on hits to existing pieces so a second tap can cancel the single action.
 let pieceTap=null
 function cancelPieceTap(){
@@ -652,7 +722,7 @@ function cancelPieceTap(){
  pieceTap=null
 }
 document.addEventListener('pointerdown',e=>{
- if(pieceTap&&pieceTap.canvas!==e.target)cancelPieceTap()
+ if(pieceTap&&pieceTap.canvas!==(e.target.parentNode===$('dragZones')?board:e.target))cancelPieceTap()
 },true)
 function removePiece(piece){
  stopShot()
@@ -662,7 +732,6 @@ function removePiece(piece){
  if(focusCoin===piece)focusCoin=null
  if(manual)refreshAnglePosition()
  else if(editing)previewCorrection()
- else if(marking)paint(ctx)
  else recalc()
 }
 function pieceClick(canvas,e,single){
@@ -685,6 +754,7 @@ function pieceClick(canvas,e,single){
 }
 full.onclick=e=>pieceClick(full,e,chooseTarget)
 board.onclick=e=>{
+ if(area)return
  if(skipCoinClick){skipCoinClick=false;return}
  if(manual)return
  pieceClick(board,e,piece=>{
@@ -693,48 +763,292 @@ board.onclick=e=>{
    manualCoins=true
    setRecolor(false)
    previewCorrection()
-  }else if(piece&&!marking)chooseTarget(piece)
+  }else if(piece)chooseTarget(piece)
   else boardClick(e)
  })
 }
-function boardClick(e){if(manual)return;if(!editing&&!marking){viewShot(0);return}let r=board.getBoundingClientRect(),p=[(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height];if(marking){
- let [x,y]=playerPoint(back(p))
- if(Math.abs(y-baseY)>45||x<leftEnd-24||x>rightEnd+24){$('hint').textContent='Tap closer to the highlighted baseline.';return}
- let next=snap(x)
- let spot=startPoint(next),at=tagged||coins.find(o=>D(o.p,spot)<16)
- if(coins.some(o=>o!==tagged&&o!==at&&D(o.p,spot)<37)){$('hint').textContent='Too close to a coin. Pick a clear spot.';return}
- if(!tagged&&at)tagged=at
- fixed=next;recalc()
- if(at&&D(at.p,spot)<16)$('msg').textContent+=' The piece at your mark is treated as the striker.'
- return
- }
- if(!proj){corners.push(p);if(corners.length===4)calibrate();else correct();return}
- p=back(p);if(p.some((x,i)=>x<0||x>(i?bh:bw)))return
+function boardClick(e){
+ if(manual||!proj)return
+ if(!editing){viewShot(0);return}
+ const p=pointAt(e)
+ if(p.some((x,i)=>x<0||x>(i?bh:bw)))return
  if(recolor)return
  if(fixed!==null&&D(startPoint(fixed),p)<37)return
  if(coins.some(o=>D(o.p,p)<31.8))return
  manualCoins=true;coins.push({p,dark:mode===0});previewCorrection()}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=+b.dataset.mode;if(editing)setRecolor(false);document.querySelectorAll('[data-mode]').forEach(a=>a.classList.toggle('active',a===b))})
 document.querySelector('[data-mode]').click()
-$('edit').onclick=correct;$('done').onclick=recalc;$('reset').onclick=reset;$('color').onchange=()=>{cancelPieceTap();focusCoin=null;targetHint();if(manual){refreshAnglePosition()}else if(proj&&editing)previewCorrection();else if(proj)recalc()}
+$('edit').onclick=correct;$('done').onclick=recalc;$('reset').onclick=beginArea;$('color').onchange=()=>{cancelPieceTap();focusCoin=null;targetHint();if(manual){refreshAnglePosition()}else if(proj&&editing)previewCorrection();else if(proj)recalc()}
 $('save').onclick=()=>{
  stopShot()
  let output=document.createElement('canvas')
  output.width=w;output.height=h
  const target=output.getContext('2d')
  target.drawImage(board,0,0)
- const pos=fixed??shots[0]?.x
- if(pos!=null){
-  target.beginPath()
-  for(let i=0;i<=48;i++)target.lineTo(...proj(plus(startPoint(pos),[Math.cos(i*Math.PI/24),Math.sin(i*Math.PI/24)],20.5)))
-  target.lineWidth=3*Math.min(w,h)/750;target.strokeStyle=yellow;target.stroke()
- }
+ const pos=boardShot?.trace?.line[0]??boardShot?.line?.[0]??(gripPos!=null?startPoint(gripPos):null)
+ if(pos)drawStriker(target,pos)
  let a=document.createElement('a');a.href=output.toDataURL('image/png');a.download='StrikeMaster.png';a.click()}
+// Keep the source separate until the player accepts the crop.
+const cropDialog=$('cropDialog'),cropView=$('cropView')
+let cropSource=null,cropBox,cropDrag=null
+let turns=0,tilt=0,currentPhoto=null
+$('realign').onclick=()=>{
+ if(!currentPhoto)return
+ openCrop(currentPhoto.original,true)
+ turns=currentPhoto.turns
+ cropBox=currentPhoto.box.slice()
+ updateLevel(currentPhoto.tilt)
+}
+function photoRotation(){
+ const angle=(turns*90+tilt)*Math.PI/180
+ const cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle))
+ const {width:w,height:h}=cropSource
+ return {angle,width:Math.ceil(w*cos+h*sin-1e-8),height:Math.ceil(w*sin+h*cos-1e-8)}
+}
+// Both the preview and the final crop sample the original, never a previous rotation.
+function renderAligned(c,W,H,rect){
+ const {angle,width,height}=photoRotation()
+ const [x,y,rw,rh]=rect||[0,0,width,height]
+ c.save()
+ c.fillStyle='#081c18'
+ c.fillRect(0,0,W,H)
+ c.scale(W/rw,H/rh)
+ c.translate(width/2-x,height/2-y)
+ c.rotate(angle)
+ c.drawImage(cropSource,-cropSource.width/2,-cropSource.height/2)
+ c.restore()
+}
+function updateLevel(value){
+ if(!cropSource)return
+ cropDrag=null
+ tilt=Math.max(-45,Math.min(45,Math.round(value*10)/10))
+ $('level').value=tilt
+ $('levelValue').textContent=tilt.toFixed(1)+'°'
+ const {width,height}=photoRotation()
+ const k=Math.min(1,1200/Math.max(width,height))
+ cropView.width=Math.max(1,Math.round(width*k))
+ cropView.height=Math.max(1,Math.round(height*k))
+ drawCrop()
+}
+function turnPhoto(dir){
+ const [l,t,r,b]=cropBox
+ cropBox=dir>0?[1-b,l,1-t,r]:[t,1-r,b,1-l]
+ turns=(turns+dir+4)%4
+ updateLevel(tilt)
+}
+$('turnLeft').onclick=()=>turnPhoto(-1)
+$('turnRight').onclick=()=>turnPhoto(1)
+$('level').oninput=e=>updateLevel(Number(e.target.value))
+$('tiltLeft').onclick=()=>updateLevel(tilt-.1)
+$('tiltRight').onclick=()=>updateLevel(tilt+.1)
+function autoSnip(){
+ if(!cropSource)return
+ const photo=cropSource,scale=Math.min(1,1000/Math.max(photo.width,photo.height))
+ const raw=document.createElement('canvas')
+ raw.width=Math.max(1,Math.round(photo.width*scale))
+ raw.height=Math.max(1,Math.round(photo.height*scale))
+ const c=raw.getContext('2d')
+ c.drawImage(photo,0,0,raw.width,raw.height)
+ const edges=outerBoard(c.getImageData(0,0,raw.width,raw.height).data,raw.width,raw.height,frameWidth)
+ if(!edges){
+  $('cropHint').textContent='Could not find the board. Drag the yellow corners to crop the photo manually.'
+  return
+ }
+ const {width,height,angle}=photoRotation(),co=Math.cos(angle),si=Math.sin(angle)
+ const points=edges.map(([x,y])=>{
+  const dx=(x/raw.width-.5)*photo.width,dy=(y/raw.height-.5)*photo.height
+  return [.5+(dx*co-dy*si)/width,.5+(dx*si+dy*co)/height]
+ })
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+ const box=[Math.min(...xs)-.006,Math.min(...ys)-.006,Math.max(...xs)+.006,Math.max(...ys)+.006]
+ cropDrag=null
+ cropBox=box.map(v=>Math.max(0,Math.min(1,v)))
+ $('cropHint').textContent=box.some(v=>v<0||v>1)?'The frame may reach the photo edge. Check the crop before continuing.':'Check the wooden border. Adjust the yellow corners if needed, then tap Snip & continue.'
+ drawCrop()
+}
+$('autoSnip').onclick=autoSnip
+function resetCrop(){
+ $('cropHint').textContent='Use Auto snip to find the wooden border, or drag the yellow corners to crop manually.'
+ turns=0
+ cropBox=[0,0,1,1]
+ updateLevel(0)
+}
+let editingPhoto=false
+function openCrop(photo,existing=false){
+ editingPhoto=existing
+ stopShot()
+ cancelPieceTap()
+ cropSource=photo
+ if(!cropDialog.open)cropDialog.showModal()
+ resetCrop()
+}
+function selectedPixels(){
+ const {width,height}=photoRotation()
+ const [l,t,r,b]=cropBox.map((n,i)=>Math.round(n*(i%2?height:width)))
+ return [Math.min(l,width-1),Math.min(t,height-1),Math.max(1,r-l),Math.max(1,b-t)]
+}
+function drawCrop(){
+ if(!cropSource)return
+ const c=cropView.getContext('2d'),W=cropView.width,H=cropView.height
+ const k=W/(cropView.getBoundingClientRect().width||W)
+ const [l,t,r,b]=cropBox.map((n,i)=>n*(i%2?H:W))
+ renderAligned(c,W,H)
+ c.beginPath();c.rect(0,0,W,H);c.rect(l,t,r-l,b-t)
+ c.fillStyle='rgba(3,18,14,.68)';c.fill('evenodd')
+ c.beginPath()
+ for(const f of [1/6,2/6,3/6,4/6,5/6]){
+  c.moveTo(l+f*(r-l),t);c.lineTo(l+f*(r-l),b)
+  c.moveTo(l,t+f*(b-t));c.lineTo(r,t+f*(b-t))
+ }
+ c.lineWidth=k;c.strokeStyle='#ffffff66';c.stroke()
+ c.lineWidth=3*k;c.strokeStyle='#42ffcb';c.strokeRect(l,t,r-l,b-t)
+ c.lineWidth=5*k;c.strokeStyle='#ffdb44';c.lineCap='square'
+ const a=Math.min(18*k,(r-l)/4,(b-t)/4)
+ for(const x of [l,r])for(const y of [t,b]){
+  const dx=x===l?1:-1,dy=y===t?1:-1
+  c.beginPath();c.moveTo(x+a*dx,y+2*k*dy);c.lineTo(x+2*k*dx,y+2*k*dy);c.lineTo(x+2*k*dx,y+a*dy);c.stroke()
+ }
+ const [,,width,height]=selectedPixels()
+ $('cropSize').textContent=width+' × '+height+' px'
+}
+function cropPoint(e){
+ const rect=cropView.getBoundingClientRect()
+ return [(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]
+}
+function cropHit([x,y]){
+ const {width,height}=cropView.getBoundingClientRect()
+ const [l,t,r,b]=cropBox
+ const dx=Math.min(21/width,(r-l)*.32),dy=Math.min(21/height,(b-t)*.32)
+ if(x<l-dx||x>r+dx||y<t-dy||y>b+dy)return null
+ return [Math.abs(x-l)<=dx?-1:Math.abs(x-r)<=dx?1:0,Math.abs(y-t)<=dy?-1:Math.abs(y-b)<=dy?1:0]
+}
+cropView.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0||cropDrag)return
+ const start=cropPoint(e),hit=cropHit(start)
+ if(!hit)return
+ cropView.setPointerCapture(e.pointerId)
+ cropDrag={id:e.pointerId,start,hit,box:cropBox.slice()}
+}
+cropView.onpointermove=e=>{
+ const point=cropPoint(e)
+ if(!cropDrag){
+  const hit=cropHit(point)
+  if(!hit){cropView.style.cursor='default';return}
+  const [x,y]=hit
+  cropView.style.cursor=x&&y?(x===y?'nwse-resize':'nesw-resize'):x?'ew-resize':y?'ns-resize':'move'
+  return
+ }
+ if(cropDrag.id!==e.pointerId)return
+ const {box,start,hit}=cropDrag,rect=cropView.getBoundingClientRect()
+ const clamp=(v,min,max)=>Math.max(min,Math.min(v,max))
+ for(let i=0;i<2;i++){
+  const delta=point[i]-start[i],min=Math.min(.3,48/(i?rect.height:rect.width),box[i+2]-box[i])
+  if(!hit[0]&&!hit[1]){
+   const shift=clamp(delta,-box[i],1-box[i+2])
+   cropBox[i]=box[i]+shift;cropBox[i+2]=box[i+2]+shift
+  }else if(hit[i]<0)cropBox[i]=clamp(box[i]+delta,0,box[i+2]-min)
+  else if(hit[i]>0)cropBox[i+2]=clamp(box[i+2]+delta,box[i]+min,1)
+ }
+ drawCrop()
+}
+cropView.onpointerup=e=>{
+ if(cropDrag?.id!==e.pointerId)return
+ cropView.onpointermove(e);cropDrag=null
+}
+cropView.onpointercancel=cropView.onlostpointercapture=e=>{
+ if(cropDrag?.id!==e.pointerId)return
+ cropBox=cropDrag.box;cropDrag=null;drawCrop()
+}
+new ResizeObserver(drawCrop).observe(cropView)
+$('cropReset').onclick=resetCrop
+function closeCrop(){
+ cropSource=cropDrag=null
+ cropDialog.close()
+ cropView.width=cropView.height=1
+}
+$('cropCancel').onclick=closeCrop
+cropDialog.oncancel=e=>{e.preventDefault();closeCrop()}
+$('cropSkip').onclick=()=>commitPhoto(false)
+$('cropApply').onclick=()=>commitPhoto(true)
+// Transform the calibrated board between two crops of the same original photo.
+function reframe(photo,next){
+ const old=currentPhoto
+ const delta=next.angle-old.angle,co=Math.cos(delta),si=Math.sin(delta)
+ const points=(area?.points||corners).map(([x,y])=>{
+  const dx=old.rect[0]+x*old.rect[2]/w-old.width/2
+  const dy=old.rect[1]+y*old.rect[3]/h-old.height/2
+  return [(next.width/2+co*dx-si*dy-next.rect[0])*photo.width/next.rect[2],
+          (next.height/2+si*dx+co*dy-next.rect[1])*photo.height/next.rect[3]]
+ })
+ const steps=(next.turns-old.turns+4)%4
+ const ordered=points.map((_,i)=>points[(i+4-steps)%4])
+ const clipped=ordered.some(([x,y])=>x< -1||y< -1||x>photo.width+1||y>photo.height+1)
+ const partial=clipped&&proj
+ if(partial){
+  $('cropHint').textContent='This crop cuts into the playing surface. Widen the crop to keep your board and coins.'
+  return false
+ }
+ closeCrop()
+ currentPhoto=next
+ if(!proj){
+  usePhoto(photo,true)
+  if(area&&!clipped&&fits(ordered)){
+   area.points=ordered
+   syncAreaSize()
+   paint(ctx)
+  }
+  return true
+ }
+ const sides=['top','right','bottom','left']
+ if(steps){
+  const side=sides[(sides.indexOf(stripe)+steps)%4]
+  for(const coin of coins){
+   const [x,y]=coin.p
+   coin.p=[null,[bh-y,x],[bw-x,bh-y],[y,bw-x]][steps]
+  }
+  if(steps%2&&bw!==bh){
+   setSize(bh,bw)
+   $('widthCm').value=bw/10;$('heightCm').value=bh/10
+   $('dimensions').textContent=(bw/10)+' × '+(bh/10)+' cm'
+  }
+  chooseSide(side)
+ }
+ img=photo;w=photo.width;h=photo.height
+ corners=ordered.map(([x,y])=>[Math.max(0,Math.min(w,x)),Math.max(0,Math.min(h,y))])
+ proj=map4(square,corners);back=map4(corners,square)
+ $('drop').textContent='Aligned photo'
+ if(editing)previewCorrection()
+ else if(manual){placeAimGrip(startPoint(fixed),direction(bearing));drawAim()}
+ else recalc()
+ return true
+}
+function commitPhoto(snip){
+ if(!cropSource)return
+ const source=photoRotation()
+ const rect=snip?selectedPixels():[0,0,source.width,source.height]
+ const [,,width,height]=rect
+ const scale=Math.min(1,1000/Math.max(width,height))
+ const photo=document.createElement('canvas')
+ photo.width=Math.max(1,Math.round(width*scale))
+ photo.height=Math.max(1,Math.round(height*scale))
+ renderAligned(photo.getContext('2d'),photo.width,photo.height,rect)
+ const next={...source,original:cropSource,turns,tilt,rect,box:snip?cropBox.slice():[0,0,1,1]}
+ if(editingPhoto)return reframe(photo,next)
+ currentPhoto=next
+ closeCrop()
+ usePhoto(photo,true)
+}
+function usePhoto(pic,f){
+ if(!f)currentPhoto={original:pic,turns:0,tilt:0,angle:0,width:pic.width,height:pic.height,rect:[0,0,pic.width,pic.height],box:[0,0,1,1]}
+ $('realign').disabled=false
+ manualCoins=false
+ if(area)closeArea()
+ focusCoin=fixed=null;img=pic;let scale=Math.min(1,1000/Math.max(img.width,img.height));w=Math.round(img.width*scale);h=Math.round(img.height*scale);proj=null;coins=[];corners=[];paint(ctx);$('drop').textContent=f?'Your board · Choose your baseline':'Sample photo · Drop your board photo here'
+ corners=locate(ctx.getImageData(0,0,w,h).data,w,h)||[];if(!f&&fits(corners))calibrate();else beginArea()}
 function load(f){
  let n=++loading,pic=new Image(),url=f?URL.createObjectURL(f):'example.webp'
  pic.onload=()=>{if(f)URL.revokeObjectURL(url);if(n!==loading)return
- focusCoin=fixed=tagged=null;marking=false;img=pic;let scale=Math.min(1,1000/Math.max(img.width,img.height));w=Math.round(img.width*scale);h=Math.round(img.height*scale);proj=null;coins=[];corners=[];paint(ctx);$('drop').textContent=f?'Your board · Choose your baseline':'Sample photo · Drop your board photo here'
- corners=locate(ctx.getImageData(0,0,w,h).data,w,h)||[];if(corners.length)calibrate();else correct()}
+ if(f)openCrop(pic);else usePhoto(pic,false)}
  pic.onerror=()=>{if(f)URL.revokeObjectURL(url);$('msg').textContent='Unable to read this photo. Try a JPEG, PNG or WebP.'};pic.src=url
 }
 // Keep native capture separate so gallery access is always available.
@@ -765,9 +1079,9 @@ $('manual').onclick=()=>{
  $('surface').classList.add('aiming')
  $('manual').textContent='Back to suggested shots'
  $('aimPanel').hidden=false
- shots=solve(coins.filter(o=>o!==tagged),$('color').selectedIndex===0,fixed)
+ shots=solve(coins,$('color').selectedIndex===0,fixed,focusCoin)
  $('status').textContent='Live aim'
- $('result').innerHTML='<p>Aim past the front edge of your stripe before hitting a coin or cushion. A rebound can then bring the striker back. Drag the teal arrow or tap the photo to aim. Each dotted green line crosses the board at 90° to the cushion through the rebound point. Tap a gold mark on the slider or select an angle below it. Tap a coin of your colour to lock the target. Tap it again to unlock.</p><p>From your seat, 0° points right, 90° forward, 180° left and 270° back. Nearest shot aligns to the closest calculated angle for this position.</p><p>Ideal rebounds only. The trace stops after three striker rebounds or the first obstacle on the coin path.</p>'
+ $('result').innerHTML='<p>Aim past the front edge of your stripe before hitting a coin or cushion. A rebound can then bring the striker back. Drag the teal arrow or tap the photo to aim. Use the white dashed line through the striker to line it up with the wooden frame. Other dashed lines mark the rebound points. Tap a gold mark on the slider or select an angle below it. Tap a coin of your colour to lock the target. Tap it again to unlock.</p><p>From your seat, 0° points right, 90° forward, 180° left and 270° back. Nearest shot aligns to the closest calculated angle for this position.</p><p>Ideal rebounds only. The trace stops after three striker rebounds or the first obstacle on the coin path.</p>'
  updateBearing(shots[0]?.angle??90,true)
 }
 function updateBearing(a,now=false){
@@ -865,7 +1179,7 @@ new ResizeObserver(()=>{
 }).observe(board)
 function drawAim(){
  targetHint()
- const items=coins.filter(o=>o!==tagged),side=$('color').selectedIndex===0
+ const items=coins,side=$('color').selectedIndex===0
  const t=traceAim(fixed,bearing,items)
  const angle=bearing.toFixed(1)+'°'
  $('degrees').value=bearing
@@ -909,7 +1223,7 @@ function steer(e){
 // Keep the original position until release, so cancellation never edits the board.
 let coinDrag=null,skipCoinClick=false
 function coinAt(point){
- return coins.filter(o=>o!==tagged&&D(point,o.p)<=22)
+ return coins.filter(o=>D(point,o.p)<=22)
   .sort((a,b)=>D(point,a.p)-D(point,b.p))[0]
 }
 function moveCoin(e){
@@ -923,7 +1237,7 @@ function moveCoin(e){
  }
  const p=plus(pointAt(e),d.offset)
  d.next=p.map((a,i)=>Math.max(15.9,Math.min((i?bh:bw)-15.9,a)))
- d.valid=d.next.every(Number.isFinite)&&!coins.some(o=>o!==d.piece&&o!==tagged&&D(o.p,d.next)<31.8)
+ d.valid=d.next.every(Number.isFinite)&&!coins.some(o=>o!==d.piece&&D(o.p,d.next)<31.8)
   &&(fixed===null||D(startPoint(fixed),d.next)>=37)
  paint(ctx)
 }
@@ -949,13 +1263,41 @@ function finishCoin(e,cancelled=false){
  if(!cancelled&&!d.valid)$('targetHint').textContent='That spot is occupied. The coin stayed in place.'
  return true
 }
-board.onlostpointercapture=e=>finishCoin(e,true)
+// Touch-action is decided before pointerdown. Only real drag targets own vertical gestures.
+const zones=[]
+function areaCenter(){
+ return [0,1].map(i=>area.points.reduce((sum,p)=>sum+p[i]/4,0))
+}
+function syncDragZones(){
+ if(coinDrag||drag||area?.gesture)return
+ const points=area?[...area.points,areaCenter()]:proj?coins.map(o=>proj(o.p)):[]
+ while(zones.length>points.length)zones.pop().remove()
+ points.forEach(([x,y],i)=>{
+  let zone=zones[i]
+  if(!zone){
+   zone=document.createElement('div')
+   zone.onpointerdown=e=>board.onpointerdown(e)
+   zone.onclick=e=>board.onclick(e)
+   $('dragZones').append(zone)
+   zones.push(zone)
+  }
+  const size=area?44:28
+  zone.style.width=zone.style.height=size+'px'
+  zone.style.left=100*x/w+'%'
+  zone.style.top=100*y/h+'%'
+ })
+}
+function openBoardTouch(e){
+ return e.pointerType==='touch'&&e.target===board
+}
+board.onlostpointercapture=e=>area?areaEnd(e,true):finishCoin(e,true)
 for(const handle of [board,$('aimGrip')]){
  handle.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0||coinDrag||drag)return
   if(handle===board){
+   if(area)return openBoardTouch(e)?undefined:areaDown(e)
    skipCoinClick=false
-   if(proj&&!marking){
+   if(proj&&!openBoardTouch(e)){
     const point=pointAt(e),piece=coinAt(point)
     if(piece){
      board.setPointerCapture(e.pointerId)
@@ -969,12 +1311,18 @@ for(const handle of [board,$('aimGrip')]){
   aimPointer={id:e.pointerId,x:e.clientX,y:e.clientY}
  }
  handle.onpointermove=e=>{
+  if(area)return areaMove(e)
   if(coinDrag)return moveCoin(e)
   if(aimPointer?.id!==e.pointerId)return
+  if(handle===board&&e.pointerType==='touch'&&!aimPointer.moved){
+   const dx=Math.abs(e.clientX-aimPointer.x),dy=Math.abs(e.clientY-aimPointer.y)
+   if(dx<8||dy>dx)return
+  }
   if(Math.hypot(e.clientX-aimPointer.x,e.clientY-aimPointer.y)>3)aimPointer.moved=true
   if(aimPointer.moved){cancelPieceTap();steer(e)}
  }
  handle.onpointerup=e=>{
+  if(area)return areaEnd(e)
   if(finishCoin(e))return
   if(aimPointer?.id!==e.pointerId)return
   if(handle!==board&&!aimPointer.moved){aimPointer=null;return}
@@ -983,7 +1331,166 @@ for(const handle of [board,$('aimGrip')]){
   if(tapped)pieceClick(board,e,piece=>piece?chooseTarget(piece):steer(e))
   else {cancelPieceTap();steer(e)}
  }
- handle.onpointercancel=e=>{finishCoin(e,true);aimPointer=null}
+ handle.onpointercancel=e=>{if(area)return areaEnd(e,true);finishCoin(e,true);aimPointer=null}
+}
+
+// Coordinates stay in the original photo's canvas space until Apply.
+let area=null
+function centeredSquare(){
+ const size=.82*Math.min(w,h),x=(w-size)/2,y=(h-size)/2
+ return [[x,y],[x+size,y],[x+size,y+size],[x,y+size]]
+}
+function fits(points){
+ return points.length===4&&points.every(([x,y],i)=>{
+  const [u,v]=points[(i+1)%4],[a,b]=points[(i+2)%4]
+  return x>=0&&x<=w&&y>=0&&y<=h&&
+   (u-x)*(b-v)-(v-y)*(a-u)>.025*Math.min(w,h)**2
+ })
+}
+function areaUI(on){
+ $('areaTools').hidden=!on
+ $('tools').hidden=on
+ $('stripes').hidden=$('placement').hidden=$('sizePanel').hidden=on
+ board.style.cursor=on?'move':''
+}
+function beginArea(){
+ const saved=proj?{proj,back,corners,fixed,coins,manualCoins,focusCoin}:null
+ area={saved,points:fits(corners)?corners:centeredSquare(),gesture:null}
+ proj=null
+ correct()
+ areaUI(true)
+ syncAreaSize()
+ $('areaCancel').hidden=!saved
+}
+function closeArea(){
+ area=null
+ areaUI(false)
+}
+$('areaCancel').onclick=()=>{
+ if(!area?.saved)return
+ ;({proj,back,corners,fixed,coins,manualCoins,focusCoin}=area.saved)
+ closeArea()
+ correct()
+}
+$('areaReset').onclick=()=>{
+ area.points=centeredSquare()
+ syncAreaSize()
+ area.gesture=null
+ paint(ctx)
+}
+$('areaApply').onclick=()=>{
+ if(!area||!fits(area.points))return
+ const {saved,points}=area
+ closeArea()
+ corners=points
+ proj=map4(square,corners)
+ back=map4(corners,square)
+ fixed=focusCoin=null
+ if(saved&&points===saved.corners){
+  ;({fixed,coins,manualCoins,focusCoin}=saved)
+ }else if(saved?.manualCoins){
+  // Keep manually corrected pieces anchored to the photograph.
+  coins=saved.coins
+   .map(o=>({...o,p:back(saved.proj(o.p))}))
+   .filter(o=>o.p.every((x,i)=>x>=0&&x<=(i?bh:bw)))
+  manualCoins=true
+ }else{
+  manualCoins=false
+  coins=detectPhoto()
+ }
+ correct()
+}
+function areaBounds(){
+ return [0,1].map(i=>{
+  const xs=area.points.map(p=>p[i]),min=Math.min(...xs),max=Math.max(...xs)
+  return {center:(min+max)/2,span:max-min}
+ })
+}
+function syncAreaSize(){
+ const [x,y]=areaBounds()
+ $('areaSize').max=Math.floor(100*Math.max(x.span,y.span)*Math.min(w/x.span,h/y.span)/Math.min(w,h))
+ $('areaSize').value=Math.round(100*Math.max(x.span,y.span)/Math.min(w,h))
+}
+$('areaSize').oninput=e=>{
+ if(!area)return
+ const bounds=areaBounds(),[x,y]=bounds
+ const factor=Math.min(w/x.span,h/y.span,Number(e.target.value)*Math.min(w,h)/(100*Math.max(x.span,y.span)))
+ const next=area.points.map(p=>p.map((v,i)=>{
+  const {center,span}=bounds[i],half=span*factor/2,limit=i?h:w
+  return Math.min(limit,Math.max(0,(v-center)*factor+Math.max(half,Math.min(limit-half,center))))
+ }))
+ if(fits(next))area.points=next
+ syncAreaSize()
+ paint(ctx)
+}
+function areaScale(){return w/(board.getBoundingClientRect().width||w)}
+function drawArea(c){
+ const pts=area.points,k=areaScale(),r=Math.min(9*k,Math.min(w,h)*.04)
+ c.save()
+ c.beginPath()
+ c.rect(0,0,w,h)
+ for(const [i,p] of pts.entries())i?c.lineTo(...p):c.moveTo(...p)
+ c.closePath()
+ c.fillStyle='rgba(5,25,21,.63)'
+ c.fill('evenodd')
+ c.beginPath()
+ for(const p of pts)c.lineTo(...p)
+ c.closePath()
+ c.lineWidth=4*k;c.strokeStyle='#092d26';c.stroke()
+ c.lineWidth=2*k;c.strokeStyle=mint;c.stroke()
+ for(const [x,y] of pts){
+  c.beginPath();c.arc(x,y,r,0,2*Math.PI)
+  c.fillStyle='#fff';c.fill();c.lineWidth=2*k;c.strokeStyle='#104c40';c.stroke()
+  c.beginPath();c.arc(x,y,r*.47,0,2*Math.PI);c.fillStyle='#00866b';c.fill()
+ }
+ const [cx,cy]=areaCenter()
+ c.beginPath();c.arc(cx,cy,15*k,0,Math.PI*2)
+ c.fillStyle='#103e35eb';c.fill();c.strokeStyle='white';c.lineWidth=1.5*k;c.stroke()
+ c.beginPath()
+ for(let i=0;i<4;i++){
+  const a=i*Math.PI/2,dx=k*Math.cos(a),dy=k*Math.sin(a)
+  c.moveTo(cx,cy);c.lineTo(cx+9*dx,cy+9*dy)
+  c.moveTo(cx+6*dx-3*dy,cy+6*dy+3*dx);c.lineTo(cx+9*dx,cy+9*dy);c.lineTo(cx+6*dx+3*dy,cy+6*dy-3*dx)
+ }
+ c.stroke();c.restore()
+}
+function photoPoint(e){
+ const box=board.getBoundingClientRect()
+ return [(e.clientX-box.left)*w/box.width,(e.clientY-box.top)*h/box.height]
+}
+function handleAt(p){
+ const distances=area.points.map(q=>D(p,q)),min=Math.min(...distances)
+ return min<=22*areaScale()?distances.indexOf(min):-1
+}
+function areaDown(e){
+ const start=photoPoint(e),index=handleAt(start)
+ board.setPointerCapture(e.pointerId)
+ area.gesture={id:e.pointerId,start,index,original:area.points}
+ board.style.cursor=index<0?'grabbing':'crosshair'
+}
+function areaMove(e){
+ const g=area.gesture
+ if(!g&&e.pointerType==='touch')return
+ if(!g){board.style.cursor=handleAt(photoPoint(e))<0?'move':'crosshair';return}
+ if(g.id!==e.pointerId)return
+ const delta=sub(photoPoint(e),g.start)
+ const moving=g.index<0?g.original:[g.original[g.index]]
+ const shift=delta.map((d,i)=>{
+  const coords=moving.map(p=>p[i])
+  return Math.min((i?h:w)-Math.max(...coords),Math.max(-Math.min(...coords),d))
+ })
+ const next=g.original.map((p,i)=>g.index<0||g.index===i?plus(p,shift):p)
+ if(fits(next))area.points=next
+ paint(ctx)
+}
+function areaEnd(e,cancel=false){
+ if(!area?.gesture||area.gesture.id!==e.pointerId)return
+ if(cancel)area.points=area.gesture.original
+ else areaMove(e)
+ area.gesture=null
+ syncAreaSize()
+ board.style.cursor='move'
+ paint(ctx)
 }
 
 setupPlayback()
