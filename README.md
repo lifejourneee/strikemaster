@@ -9,6 +9,8 @@ No package installation, build step or backend is required. For mobile access, p
 
 Use the sample board, upload an image or tap Take photo on a supported mobile device. Check the detected pieces and choose your baseline. Drag the yellow striker to position it. Select Aim manually and drag the slim teal arrow to aim, or tap a gold tick to select a calculated shot.
 
+In Align & snip, drag the yellow corners independently to select a quadrilateral. Drag an edge or the interior to move it. The snip masks the area outside the selection without changing the photo's perspective.
+
 ## Included files
 
 - index.html and gallery.css define the interface and styling.

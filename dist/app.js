@@ -790,13 +790,13 @@ $('save').onclick=()=>{
  let a=document.createElement('a');a.href=output.toDataURL('image/png');a.download='StrikeMaster.png';a.click()}
 // Keep the source separate until the player accepts the crop.
 const cropDialog=$('cropDialog'),cropView=$('cropView')
-let cropSource=null,cropBox,cropDrag=null
+let cropSource=null,cropPoints,cropDrag=null
 let turns=0,tilt=0,currentPhoto=null
 $('realign').onclick=()=>{
  if(!currentPhoto)return
  openCrop(currentPhoto.original,true)
  turns=currentPhoto.turns
- cropBox=currentPhoto.box.slice()
+ cropPoints=currentPhoto.points.map(p=>p.slice())
  updateLevel(currentPhoto.tilt)
 }
 function photoRotation(){
@@ -806,12 +806,21 @@ function photoRotation(){
  return {angle,width:Math.ceil(w*cos+h*sin-1e-8),height:Math.ceil(w*sin+h*cos-1e-8)}
 }
 // Both the preview and the final crop sample the original, never a previous rotation.
-function renderAligned(c,W,H,rect){
+function renderAligned(c,W,H,rect,points){
  const {angle,width,height}=photoRotation()
  const [x,y,rw,rh]=rect||[0,0,width,height]
  c.save()
  c.fillStyle='#081c18'
  c.fillRect(0,0,W,H)
+ if(points){
+  c.beginPath()
+  points.forEach(([px,py],i)=>{
+   const point=[(px*width-x)*W/rw,(py*height-y)*H/rh]
+   if(i)c.lineTo(...point);else c.moveTo(...point)
+  })
+  c.closePath()
+  c.clip()
+ }
  c.scale(W/rw,H/rh)
  c.translate(width/2-x,height/2-y)
  c.rotate(angle)
@@ -831,8 +840,8 @@ function updateLevel(value){
  drawCrop()
 }
 function turnPhoto(dir){
- const [l,t,r,b]=cropBox
- cropBox=dir>0?[1-b,l,1-t,r]:[t,1-r,b,1-l]
+ const rotated=cropPoints.map(([x,y])=>dir>0?[1-y,x]:[y,1-x])
+ cropPoints=rotated.map((_,i)=>rotated[(i+(dir>0?3:1))%4])
  turns=(turns+dir+4)%4
  updateLevel(tilt)
 }
@@ -859,18 +868,23 @@ function autoSnip(){
   const dx=(x/raw.width-.5)*photo.width,dy=(y/raw.height-.5)*photo.height
   return [.5+(dx*co-dy*si)/width,.5+(dx*si+dy*co)/height]
  })
- const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
- const box=[Math.min(...xs)-.006,Math.min(...ys)-.006,Math.max(...xs)+.006,Math.max(...ys)+.006]
+ const center=[0,1].map(i=>points.reduce((sum,p)=>sum+p[i],0)/4)
+ const expanded=points.map(p=>p.map((v,i)=>v+Math.sign(v-center[i])*.006))
+ const next=expanded.map(p=>p.map(v=>Math.max(0,Math.min(1,v))))
+ if(!validCrop(next)){
+  $('cropHint').textContent='Could not find a usable board outline. Drag the yellow corners to crop manually.'
+  return
+ }
  cropDrag=null
- cropBox=box.map(v=>Math.max(0,Math.min(1,v)))
- $('cropHint').textContent=box.some(v=>v<0||v>1)?'The frame may reach the photo edge. Check the crop before continuing.':'Check the wooden border. Adjust the yellow corners if needed, then tap Snip & continue.'
+ cropPoints=next
+ $('cropHint').textContent=expanded.some(p=>p.some(v=>v<0||v>1))?'The frame may reach the photo edge. Check the crop before continuing.':'Check the wooden border. Adjust the yellow corners if needed, then tap Snip & continue.'
  drawCrop()
 }
 $('autoSnip').onclick=autoSnip
 function resetCrop(){
  $('cropHint').textContent='Use Auto snip to find the wooden border, or drag the yellow corners to crop manually.'
  turns=0
- cropBox=[0,0,1,1]
+ cropPoints=[[0,0],[1,0],[1,1],[0,1]]
  updateLevel(0)
 }
 let editingPhoto=false
@@ -884,29 +898,62 @@ function openCrop(photo,existing=false){
 }
 function selectedPixels(){
  const {width,height}=photoRotation()
- const [l,t,r,b]=cropBox.map((n,i)=>Math.round(n*(i%2?height:width)))
- return [Math.min(l,width-1),Math.min(t,height-1),Math.max(1,r-l),Math.max(1,b-t)]
+ const xs=cropPoints.map(p=>p[0]*width),ys=cropPoints.map(p=>p[1]*height)
+ const l=Math.max(0,Math.min(width-1,Math.floor(Math.min(...xs))))
+ const t=Math.max(0,Math.min(height-1,Math.floor(Math.min(...ys))))
+ const r=Math.min(width,Math.ceil(Math.max(...xs))),b=Math.min(height,Math.ceil(Math.max(...ys)))
+ return [l,t,Math.max(1,r-l),Math.max(1,b-t)]
+}
+function cropCross(a,b,c){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])}
+function cropEdgesCross(a,b,c,d){
+ return cropCross(a,b,c)*cropCross(a,b,d)<0&&cropCross(c,d,a)*cropCross(c,d,b)<0
+}
+function cropDistance(p,a,b){
+ const dx=b[0]-a[0],dy=b[1]-a[1],length=dx*dx+dy*dy
+ const t=length?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/length)):0
+ return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)
+}
+function cropContains(points,p,tolerance=0){
+ let inside=false
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const a=points[j],b=points[i]
+  if(cropDistance(p,a,b)<=tolerance)return true
+  if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside
+ }
+ return inside
+}
+function validCrop(points){
+ const area=points.reduce((sum,p,i)=>sum+p[0]*points[(i+1)%4][1]-p[1]*points[(i+1)%4][0],0)
+ const touches=(a,b,c,d)=>cropEdgesCross(a,b,c,d)||
+  [cropDistance(a,c,d),cropDistance(b,c,d),cropDistance(c,a,b),cropDistance(d,a,b)].some(d=>d<1e-8)
+ return Math.abs(area)>.0001&&points.every((p,i)=>D(p,points[(i+1)%4])>.001)&&
+  !touches(points[0],points[1],points[2],points[3])&&
+  !touches(points[1],points[2],points[3],points[0])
 }
 function drawCrop(){
  if(!cropSource)return
  const c=cropView.getContext('2d'),W=cropView.width,H=cropView.height
  const k=W/(cropView.getBoundingClientRect().width||W)
- const [l,t,r,b]=cropBox.map((n,i)=>n*(i%2?H:W))
+ const points=cropPoints.map(([x,y])=>[x*W,y*H])
  renderAligned(c,W,H)
- c.beginPath();c.rect(0,0,W,H);c.rect(l,t,r-l,b-t)
+ c.beginPath();c.rect(0,0,W,H)
+ points.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath()
  c.fillStyle='rgba(3,18,14,.68)';c.fill('evenodd')
+ c.save()
+ c.beginPath();points.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();c.clip()
  c.beginPath()
+ const along=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]
  for(const f of [1/6,2/6,3/6,4/6,5/6]){
-  c.moveTo(l+f*(r-l),t);c.lineTo(l+f*(r-l),b)
-  c.moveTo(l,t+f*(b-t));c.lineTo(r,t+f*(b-t))
+  c.moveTo(...along(points[0],points[1],f));c.lineTo(...along(points[3],points[2],f))
+  c.moveTo(...along(points[0],points[3],f));c.lineTo(...along(points[1],points[2],f))
  }
  c.lineWidth=k;c.strokeStyle='#ffffff66';c.stroke()
- c.lineWidth=3*k;c.strokeStyle='#42ffcb';c.strokeRect(l,t,r-l,b-t)
- c.lineWidth=5*k;c.strokeStyle='#ffdb44';c.lineCap='square'
- const a=Math.min(18*k,(r-l)/4,(b-t)/4)
- for(const x of [l,r])for(const y of [t,b]){
-  const dx=x===l?1:-1,dy=y===t?1:-1
-  c.beginPath();c.moveTo(x+a*dx,y+2*k*dy);c.lineTo(x+2*k*dx,y+2*k*dy);c.lineTo(x+2*k*dx,y+a*dy);c.stroke()
+ c.restore()
+ c.beginPath();points.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath()
+ c.lineWidth=3*k;c.strokeStyle='#42ffcb';c.stroke()
+ for(const [x,y] of points){
+  c.beginPath();c.arc(x,y,7*k,0,2*Math.PI)
+  c.fillStyle='#ffdb44';c.fill();c.lineWidth=2*k;c.strokeStyle='#10392c';c.stroke()
  }
  const [,,width,height]=selectedPixels()
  $('cropSize').textContent=width+' × '+height+' px'
@@ -917,38 +964,37 @@ function cropPoint(e){
 }
 function cropHit([x,y]){
  const {width,height}=cropView.getBoundingClientRect()
- const [l,t,r,b]=cropBox
- const dx=Math.min(21/width,(r-l)*.32),dy=Math.min(21/height,(b-t)*.32)
- if(x<l-dx||x>r+dx||y<t-dy||y>b+dy)return null
- return [Math.abs(x-l)<=dx?-1:Math.abs(x-r)<=dx?1:0,Math.abs(y-t)<=dy?-1:Math.abs(y-b)<=dy?1:0]
+ const p=[x*width,y*height],points=cropPoints.map(([u,v])=>[u*width,v*height])
+ const distances=points.map(q=>D(p,q)),nearest=Math.min(...distances)
+ if(nearest<=21)return [distances.indexOf(nearest)]
+ const edges=points.map((q,i)=>cropDistance(p,q,points[(i+1)%4])),edge=Math.min(...edges)
+ if(edge<=12){const i=edges.indexOf(edge);return [i,(i+1)%4]}
+ return cropContains(points,p)?[0,1,2,3]:null
 }
 cropView.onpointerdown=e=>{
  if(!e.isPrimary||e.button!==0||cropDrag)return
  const start=cropPoint(e),hit=cropHit(start)
  if(!hit)return
  cropView.setPointerCapture(e.pointerId)
- cropDrag={id:e.pointerId,start,hit,box:cropBox.slice()}
+ cropDrag={id:e.pointerId,start,hit,points:cropPoints.map(p=>p.slice())}
 }
 cropView.onpointermove=e=>{
  const point=cropPoint(e)
  if(!cropDrag){
   const hit=cropHit(point)
   if(!hit){cropView.style.cursor='default';return}
-  const [x,y]=hit
-  cropView.style.cursor=x&&y?(x===y?'nwse-resize':'nesw-resize'):x?'ew-resize':y?'ns-resize':'move'
+  cropView.style.cursor=hit.length===4?'move':'crosshair'
   return
  }
  if(cropDrag.id!==e.pointerId)return
- const {box,start,hit}=cropDrag,rect=cropView.getBoundingClientRect()
+ const {points,start,hit}=cropDrag
  const clamp=(v,min,max)=>Math.max(min,Math.min(v,max))
- for(let i=0;i<2;i++){
-  const delta=point[i]-start[i],min=Math.min(.3,48/(i?rect.height:rect.width),box[i+2]-box[i])
-  if(!hit[0]&&!hit[1]){
-   const shift=clamp(delta,-box[i],1-box[i+2])
-   cropBox[i]=box[i]+shift;cropBox[i+2]=box[i+2]+shift
-  }else if(hit[i]<0)cropBox[i]=clamp(box[i]+delta,0,box[i+2]-min)
-  else if(hit[i]>0)cropBox[i+2]=clamp(box[i+2]+delta,box[i]+min,1)
- }
+ const shift=[0,1].map(i=>{
+  const values=hit.map(j=>points[j][i])
+  return clamp(point[i]-start[i],-Math.min(...values),1-Math.max(...values))
+ })
+ const next=points.map((p,i)=>hit.includes(i)?plus(p,shift):p)
+ if(validCrop(next))cropPoints=next
  drawCrop()
 }
 cropView.onpointerup=e=>{
@@ -957,7 +1003,7 @@ cropView.onpointerup=e=>{
 }
 cropView.onpointercancel=cropView.onlostpointercapture=e=>{
  if(cropDrag?.id!==e.pointerId)return
- cropBox=cropDrag.box;cropDrag=null;drawCrop()
+ cropPoints=cropDrag.points;cropDrag=null;drawCrop()
 }
 new ResizeObserver(drawCrop).observe(cropView)
 $('cropReset').onclick=resetCrop
@@ -982,7 +1028,9 @@ function reframe(photo,next){
  })
  const steps=(next.turns-old.turns+4)%4
  const ordered=points.map((_,i)=>points[(i+4-steps)%4])
- const clipped=ordered.some(([x,y])=>x< -1||y< -1||x>photo.width+1||y>photo.height+1)
+ const outline=next.points.map(([x,y])=>[(x*next.width-next.rect[0])*photo.width/next.rect[2],(y*next.height-next.rect[1])*photo.height/next.rect[3]])
+ const clipped=ordered.some(p=>!cropContains(outline,p,1))||ordered.some((p,i)=>
+  outline.some((q,j)=>cropEdgesCross(p,ordered[(i+1)%4],q,outline[(j+1)%4])))
  const partial=clipped&&proj
  if(partial){
   $('cropHint').textContent='This crop cuts into the playing surface. Widen the crop to keep your board and coins.'
@@ -1031,15 +1079,16 @@ function commitPhoto(snip){
  const photo=document.createElement('canvas')
  photo.width=Math.max(1,Math.round(width*scale))
  photo.height=Math.max(1,Math.round(height*scale))
- renderAligned(photo.getContext('2d'),photo.width,photo.height,rect)
- const next={...source,original:cropSource,turns,tilt,rect,box:snip?cropBox.slice():[0,0,1,1]}
+ const points=snip?cropPoints.map(p=>p.slice()):[[0,0],[1,0],[1,1],[0,1]]
+ renderAligned(photo.getContext('2d'),photo.width,photo.height,rect,snip?points:null)
+ const next={...source,original:cropSource,turns,tilt,rect,points}
  if(editingPhoto)return reframe(photo,next)
  currentPhoto=next
  closeCrop()
  usePhoto(photo,true)
 }
 function usePhoto(pic,f){
- if(!f)currentPhoto={original:pic,turns:0,tilt:0,angle:0,width:pic.width,height:pic.height,rect:[0,0,pic.width,pic.height],box:[0,0,1,1]}
+ if(!f)currentPhoto={original:pic,turns:0,tilt:0,angle:0,width:pic.width,height:pic.height,rect:[0,0,pic.width,pic.height],points:[[0,0],[1,0],[1,1],[0,1]]}
  $('realign').disabled=false
  manualCoins=false
  if(area)closeArea()

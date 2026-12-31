@@ -33,11 +33,11 @@ button:disabled{opacity:.5;cursor:default}#surface{position:relative;width:fit-c
 <dialog id=cropDialog aria-labelledby=cropTitle>
 <div class=row><strong id=cropTitle>Align &amp; snip</strong><button id=cropCancel>Cancel</button></div>
 <p id=cropHint role=status>Keep the wooden frame in view.</p>
-<div class=cropStage><canvas id=cropView aria-label="Photo crop selection"></canvas></div>
+<div class=cropStage><canvas id=cropView aria-label="Photo crop selection; drag corners independently"></canvas></div>
 <div class="row cropTurns"><button id=turnLeft aria-label="Rotate left 90 degrees">↶ 90°</button><label for=level>Straighten <output id=levelValue>0.0°</output></label><button id=turnRight aria-label="Rotate right 90 degrees">90° ↷</button></div>
 <div class="row levelControls"><button id=tiltLeft aria-label="Tilt left 0.1 degree">−</button><input type=range id=level min=-45 max=45 step=0.1 value=0 aria-label="Straighten photo in degrees"><button id=tiltRight aria-label="Tilt right 0.1 degree">+</button></div>
 <div class=row><output id=cropSize></output><button id=autoSnip>Auto snip</button><button id=cropReset>Reset</button></div>
 <div class=cropActions><button id=cropSkip>Use full photo</button><button id=cropApply>Snip &amp; continue</button></div>
 </dialog>
 <dialog id=viewer aria-labelledby=shotTitle><div class=row><span id=counter aria-live=polite></span><b id=shotTitle></b><button id=dismiss autofocus aria-label="Close carousel">Close ×</button></div><canvas id=full></canvas><div class=viewerActions><label class=guideToggle><input type=checkbox role=switch id=guidesFull checked>White dashed guides</label><button id=strikeFull class=strike>Strike</button></div><p id=caption aria-live=polite></p><div class=row><button id=previous>← Previous</button><button id=storeImage>Save image ↓</button><button id=forward>Next →</button></div></dialog>
-<script src="engine.js?v=39"></script><script src="solve.js?v=31"></script><script src="aim.js?v=26"></script><script src="app.js?v=41"></script></html>
+<script src="engine.js?v=39"></script><script src="solve.js?v=31"></script><script src="aim.js?v=26"></script><script src="app.js?v=42"></script></html>
