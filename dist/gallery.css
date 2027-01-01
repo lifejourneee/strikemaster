@@ -40,6 +40,7 @@ body:has(#viewer[open]){overflow:hidden}
 #aimPanel{margin-bottom:10px;border-bottom:1px solid #49645c}
 #aimPanel button{font-size:13px;padding:9px;background:#294a44;border:0}
 #aimPanel #align{background:#ff8a00;color:#102720;border-color:#ff8a00}
+#minus,#plus{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #bearing{font-weight:bold;color:#ffdb44;font-variant-numeric:tabular-nums}
 #degrees{display:block;width:100%;height:32px;margin:0;accent-color:#42ffcb}
 #live{font-weight:bold;padding:9px 0;color:#fff}

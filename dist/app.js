@@ -1304,8 +1304,25 @@ function drawAim(){
  paint(ctx,{trace:t,angle,eligible,blocked:!!t.coin&&!eligible})
 }
 $('degrees').oninput=e=>updateBearing(Number(e.target.value))
-$('minus').onclick=()=>updateBearing(bearing-.1)
-$('plus').onclick=()=>updateBearing(bearing+.1)
+// One 0.1° step per press; holding repeats it, one step per tick, until release.
+for(const [id,step] of [['minus',-.1],['plus',.1]]){
+ const button=$(id)
+ let timer=0
+ const stop=()=>{clearTimeout(timer);timer=0}
+ const tick=delay=>{
+  if(!manual)return stop()
+  updateBearing(bearing+step)
+  timer=setTimeout(tick,delay,60)
+ }
+ button.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  stop();button.setPointerCapture(e.pointerId);tick(350)
+ }
+ button.onpointerup=button.onpointercancel=button.onlostpointercapture=button.onblur=stop
+ // Pointer presses already stepped; this handles keyboard activation only.
+ button.onclick=e=>{if(!e.detail)updateBearing(bearing+step)}
+ button.oncontextmenu=e=>e.preventDefault()
+}
 $('align').onclick=()=>{if(closest)updateBearing(closest.angle)}
 function pointAt(e,canvas=board){
  const r=canvas.getBoundingClientRect()
