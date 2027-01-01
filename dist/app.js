@@ -1332,6 +1332,18 @@ for(const [id,step] of [['minus',-.1],['plus',.1]]){
  button.oncontextmenu=e=>e.preventDefault()
 }
 $('align').onclick=()=>{if(closest)updateBearing(closest.angle)}
+// Down arrow while part of the board card is still below the screen.
+const card=document.querySelector('figure'),cue=$('scrollCue')
+function updateScrollCue(){
+ const r=card.getBoundingClientRect()
+ cue.hidden=r.bottom<=innerHeight+8
+ cue.style.left=r.left+r.width/2+'px'
+}
+addEventListener('scroll',updateScrollCue,{passive:true})
+addEventListener('resize',updateScrollCue)
+new ResizeObserver(updateScrollCue).observe(card)
+new ResizeObserver(updateScrollCue).observe(document.body)
+cue.onclick=()=>scrollBy({top:Math.min(card.getBoundingClientRect().bottom-innerHeight,innerHeight*.8),behavior:'smooth'})
 function pointAt(e,canvas=board){
  const r=canvas.getBoundingClientRect()
  return back([(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height])

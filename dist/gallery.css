@@ -61,6 +61,11 @@ body:has(#viewer[open]){overflow:hidden}
 #grip:active::before{animation:none;opacity:0}
 @keyframes gripPulse{0%,100%{transform:scale(.9);opacity:.5}65%{transform:scale(1.25);opacity:0}}
 @media(prefers-reduced-motion:reduce){#grip::before{animation:none;opacity:.35}}
+#scrollCue{position:fixed;z-index:20;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;justify-content:center;width:56px;height:36px;padding:0;border:0;border-radius:18px;background:#112b26cc;color:#ffdb44;box-shadow:0 2px 10px #0006;cursor:pointer}
+#scrollCue[hidden]{display:none}
+#scrollCue svg{animation:scrollCue 1.4s ease-in-out infinite}
+@keyframes scrollCue{0%,100%{transform:translateY(-3px);opacity:.5}50%{transform:translateY(4px);opacity:1}}
+@media(prefers-reduced-motion:reduce){#scrollCue svg{animation:none}}
 #angleCount{min-width:0;max-width:calc(100% - 96px);flex:1;text-align:center;background:#24483e;color:#ffe379;border:1px solid #51756a;padding:8px;font-size:13px}
 #degrees{-webkit-appearance:none}
 #degrees::-webkit-slider-thumb{-webkit-appearance:none}
