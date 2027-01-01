@@ -39,7 +39,7 @@ body:has(#viewer[open]){overflow:hidden}
 #manual{color:#112b26;display:block;width:100%;padding:10px;background:#baf2e0;border:0;margin-bottom:10px}
 #aimPanel{margin-bottom:10px;border-bottom:1px solid #49645c}
 #aimPanel button{font-size:13px;padding:9px;background:#294a44;border:0}
-#aimPanel #align{background:#ffdb44;color:#102720}
+#aimPanel #align{background:#ff8a00;color:#102720;border-color:#ff8a00}
 #bearing{font-weight:bold;color:#ffdb44;font-variant-numeric:tabular-nums}
 #degrees{display:block;width:100%;height:32px;margin:0;accent-color:#42ffcb}
 #live{font-weight:bold;padding:9px 0;color:#fff}
@@ -121,16 +121,16 @@ body:has(#cropDialog[open]){overflow:hidden}
 #cropDialog .levelControls button{font-size:21px;padding:5px;width:40px;height:40px;background:transparent}
 #cropView{max-width:100%;max-height:100%;border-radius:0;touch-action:none;user-select:none;cursor:move}
 #cropDialog button{border:0;padding:12px 10px;background:#284941;color:white;font-size:14px}
-#cropDialog #cropApply{color:#112b26;background:#ffdb44}
+#cropDialog #cropApply{color:#112b26;background:#ff8a00;border-color:#ff8a00}
 #cropDialog #cropReset,#cropDialog #cropCancel{background:transparent;color:#c7f3e7}
 #cropSize{font-size:13px;color:#dceae3;font-variant-numeric:tabular-nums}
 .cropActions{display:grid;grid-template-columns:1fr 1.15fr;gap:8px;margin-top:4px}
 @media(max-width:400px){#cropDialog{padding:12px}#cropDialog button{font-size:13px;padding:12px 5px}}
-#cropDialog #autoSnip{background:#bdf5dd;color:#10392c;padding:9px 13px}#cropDialog #cropSize{font-size:12px}#cropDialog .flexrow:has(#autoSnip){gap:4px;margin:4px 0;flex-wrap:wrap}
+#cropDialog #autoSnip{background:#ff8a00;color:#112b26;border-color:#ff8a00;padding:9px 13px}#cropDialog #cropSize{font-size:12px}#cropDialog .flexrow:has(#autoSnip){gap:4px;margin:4px 0;flex-wrap:wrap}
 .photoTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
 .photoTools #color{color:#18362e}
 .playerRow #drop{color:#52665d;margin:0;text-align:right}
-#realign{flex:none;background:#284941;color:white;padding:10px 12px;border:1px solid #54736b;font-size:13px}
+#realign{flex:none;background:#ff8a00;color:#112b26;padding:10px 12px;border:1px solid #ff8a00;font-size:13px}
 
 #placement>.guideStack{flex:1 1 auto;flex-direction:column;gap:0;align-items:flex-start}
 .guideToggle{display:inline-flex;align-items:center;gap:7px;min-height:36px;text-align:left;font:600 13px/1.25 Arial;color:#fff;cursor:pointer}
