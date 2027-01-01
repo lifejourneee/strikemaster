@@ -141,6 +141,7 @@ body:has(#cropDialog[open]){overflow:hidden}
 #cropDialog .levelControls button{font-size:21px;padding:5px;width:40px;height:40px;background:transparent}
 #cropView{width:100%;height:100%;max-height:none;border-radius:0;touch-action:none;user-select:none;cursor:move}
 #cropDialog button{border:0;padding:12px 10px;background:#284941;color:white;font-size:14px}
+#cropDialog #turnLeft,#cropDialog #turnRight{display:flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0}
 #cropDialog #cropApply{color:#112b26;background:#ff8a00;border-color:#ff8a00}
 #cropDialog #cropReset,#cropDialog #cropCancel{background:transparent;color:#c7f3e7}
 #cropSize{font-size:13px;color:#dceae3;font-variant-numeric:tabular-nums}
