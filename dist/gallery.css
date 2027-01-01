@@ -54,6 +54,10 @@ body:has(#viewer[open]){overflow:hidden}
 #angleRail #degrees{position:absolute;bottom:0;left:0;width:100%;height:32px;opacity:0;margin:0;cursor:ew-resize;touch-action:pan-y}
 #angleRail:focus-within{outline:1px solid #8bdbff;border-radius:6px}
 #grip{z-index:2}
+#grip::before{content:"";position:absolute;width:30px;height:30px;border:2px solid #ffdb44;border-radius:50%;pointer-events:none;animation:gripPulse 2.4s ease-out infinite}
+#grip:active::before{animation:none;opacity:0}
+@keyframes gripPulse{0%,100%{transform:scale(.9);opacity:.5}65%{transform:scale(1.25);opacity:0}}
+@media(prefers-reduced-motion:reduce){#grip::before{animation:none;opacity:.35}}
 #angleCount{min-width:0;max-width:calc(100% - 96px);flex:1;text-align:center;background:#24483e;color:#ffe379;border:1px solid #51756a;padding:8px;font-size:13px}
 #degrees{-webkit-appearance:none}
 #degrees::-webkit-slider-thumb{-webkit-appearance:none}
