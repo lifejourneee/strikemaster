@@ -1,3 +1,5 @@
+/* Bootstrap's reboot zeroes range margins; keep the browser default these layouts were built on. */
+input[type=range]{margin:2px}
 #board.zoomable{cursor:zoom-in}
 #collection{max-width:1110px;margin:auto;padding:0 26px 50px;scroll-margin:20px}
 #collection h2{font:normal 32px Georgia;margin:0}
@@ -24,7 +26,7 @@ body:has(#viewer[open]){overflow:hidden}
 #sizePanel summary{font-size:14px}
 #dimensions{float:right;color:#23634d;font-weight:600}
 #sizeForm p{margin:12px 0}
-#sizeForm label{flex:1;min-width:0;font-weight:600}
+#sizeForm label{display:block;flex:1;min-width:0;font-weight:600}
 #sizeForm input{display:block;border:1px solid #bdc9be;border-radius:7px;padding:10px;margin-top:4px;font:16px Arial;width:100%;color:inherit}
 #sizeForm button{padding:11px 12px}
 #stripes{display:flex;align-items:center;gap:4px;margin:0 0 10px;font-size:13px}
@@ -68,12 +70,12 @@ body:has(#viewer[open]){overflow:hidden}
 @media(max-width:760px),(pointer:coarse) and (max-width:1024px){
  #takePhoto{display:flex}
  #upload{color:#164f3c;background:white;border:1px solid #cdd4c9}
- .photo-actions .btn{justify-content:center;min-height:44px}
+ .photo-actions .appbtn{justify-content:center;min-height:44px}
 }
 @media(max-width:540px){
  header{height:auto;flex-direction:column;align-items:flex-start;padding:12px 16px}
  .photo-actions{width:100%}
- .photo-actions .btn{flex:1;padding:10px 4px;gap:6px}
+ .photo-actions .appbtn{flex:1;padding:10px 4px;gap:6px}
 }
 #surface.aiming #grip{clip-path:circle(21px)}
 .playRow{display:flex;gap:9px;margin-bottom:10px}
@@ -113,7 +115,7 @@ body:has(#cropDialog[open]){overflow:hidden}
 #cropSize{font-size:13px;color:#dceae3;font-variant-numeric:tabular-nums}
 .cropActions{display:grid;grid-template-columns:1fr 1.15fr;gap:8px;margin-top:4px}
 @media(max-width:400px){#cropDialog{padding:12px}#cropDialog button{font-size:13px;padding:12px 5px}}
-#cropDialog #autoSnip{background:#bdf5dd;color:#10392c;padding:9px 13px}#cropDialog #cropSize{font-size:12px}#cropDialog .row:has(#autoSnip){gap:4px;margin:4px 0;flex-wrap:wrap}
+#cropDialog #autoSnip{background:#bdf5dd;color:#10392c;padding:9px 13px}#cropDialog #cropSize{font-size:12px}#cropDialog .flexrow:has(#autoSnip){gap:4px;margin:4px 0;flex-wrap:wrap}
 .photoTools{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
 .photoTools #drop{margin:0;text-align:left}
 #realign{flex:none;background:#284941;color:white;padding:10px 12px;border:1px solid #54736b;font-size:13px}

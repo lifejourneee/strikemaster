@@ -551,7 +551,7 @@ function recalc(){
  if(!s){$('title').textContent='No clear route';$('msg').textContent=focusCoin?'No clear route to this coin. Move the striker or choose another target.':fixed!==null?'No route found here. Drag the striker to another position.':'Check your colour and correct any missed or extra coins.';return}
  board.classList.add('zoomable');board.tabIndex=0;board.setAttribute('aria-label','Open shot carousel');$('title').textContent=heading(s)
  $('save').disabled=false
- $('result').innerHTML='<p>Aim for the '+pocketName(s)+' pocket in the photo. Drag the yellow marker along this stripe or onto another one.</p><article>'+[['From your left',(s.x/10).toFixed(1)+' cm'],['Aim from baseline',aim(s)],['Cut angle',s.cut.toFixed(1)+'°'],...(s.seq.length?[['Cushions (photo)',s.seq.map(i=>names[i]).join(' → ')]]:[])].map(([k,v])=>'<div class=row><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</article>'
+ $('result').innerHTML='<p>Aim for the '+pocketName(s)+' pocket in the photo. Drag the yellow marker along this stripe or onto another one.</p><article>'+[['From your left',(s.x/10).toFixed(1)+' cm'],['Aim from baseline',aim(s)],['Cut angle',s.cut.toFixed(1)+'°'],...(s.seq.length?[['Cushions (photo)',s.seq.map(i=>names[i]).join(' → ')]]:[])].map(([k,v])=>'<div class=flexrow><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</article>'
 
 }
 const viewer=$('viewer'),full=$('full'),scratch=document.createElement('canvas')
