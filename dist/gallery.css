@@ -41,6 +41,8 @@ body:has(#viewer[open]){overflow:hidden}
 #aimPanel button{font-size:13px;padding:9px;background:#294a44;border:0}
 #aimPanel #align{background:#ff8a00;color:#102720;border-color:#ff8a00}
 #minus,#plus{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#aimPanel #minus,#aimPanel #plus{flex:none;width:44px;height:44px;margin-bottom:5px;padding:0;border-radius:50%;font-size:12px;font-weight:800;color:#fff;text-shadow:0 -1px 1px #0009;background:radial-gradient(circle at 35% 28%,#b8bfca,#7b8492 45%,#535b68);border:1px solid #9ca3af;box-shadow:inset 0 2px 2px #fff7,inset 0 -3px 5px #0005,0 5px 0 #353b45,0 8px 10px #0008;transition:transform .06s,box-shadow .06s}
+#aimPanel #minus:active,#aimPanel #plus:active{transform:translateY(4px);box-shadow:inset 0 3px 7px #0007,0 1px 0 #353b45,0 2px 4px #0008}
 #bearing{font-weight:bold;color:#ffdb44;font-variant-numeric:tabular-nums}
 #degrees{display:block;width:100%;height:32px;margin:0;accent-color:#42ffcb}
 #live{font-weight:bold;padding:9px 0;color:#fff}
