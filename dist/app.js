@@ -834,10 +834,6 @@ function updateLevel(value){
  tilt=Math.max(-45,Math.min(45,Math.round(value*10)/10))
  $('level').value=tilt
  $('levelValue').textContent=tilt.toFixed(1)+'°'
- const {width,height}=photoRotation()
- const k=Math.min(1,1200/Math.max(width,height))
- cropView.width=Math.max(1,Math.round(width*k))
- cropView.height=Math.max(1,Math.round(height*k))
  drawCrop()
 }
 function turnPhoto(dir){
@@ -861,7 +857,7 @@ function autoSnip(){
  c.drawImage(photo,0,0,raw.width,raw.height)
  const edges=outerBoard(c.getImageData(0,0,raw.width,raw.height).data,raw.width,raw.height,frameWidth)
  if(!edges){
-  $('cropHint').textContent='Could not find the board. Drag the yellow corners to crop the photo manually.'
+  $('cropHint').textContent='Could not find the board. Drag the orange corners to crop the photo manually.'
   return
  }
  const {width,height,angle}=photoRotation(),co=Math.cos(angle),si=Math.sin(angle)
@@ -873,17 +869,17 @@ function autoSnip(){
  const expanded=points.map(p=>p.map((v,i)=>v+Math.sign(v-center[i])*.006))
  const next=expanded.map(p=>p.map(v=>Math.max(0,Math.min(1,v))))
  if(!validCrop(next)){
-  $('cropHint').textContent='Could not find a usable board outline. Drag the yellow corners to crop manually.'
+  $('cropHint').textContent='Could not find a usable board outline. Drag the orange corners to crop manually.'
   return
  }
  cropDrag=null
  cropPoints=next
- $('cropHint').textContent=expanded.some(p=>p.some(v=>v<0||v>1))?'The frame may reach the photo edge. Check the crop before continuing.':'Check the wooden border. Adjust the yellow corners if needed, then tap Snip & continue.'
+ $('cropHint').textContent=expanded.some(p=>p.some(v=>v<0||v>1))?'The frame may reach the photo edge. Check the crop before continuing.':'Check the wooden border. Adjust the orange corners if needed, then tap Snip & continue.'
  drawCrop()
 }
 $('autoSnip').onclick=autoSnip
 function resetCrop(){
- $('cropHint').textContent='Use Auto snip to find the wooden border, or drag the yellow corners to crop manually.'
+ $('cropHint').textContent='Use Auto snip to find the wooden border, or drag the orange corners to crop manually.'
  turns=0
  cropPoints=[[0,0],[1,0],[1,1],[0,1]]
  updateLevel(0)
@@ -931,11 +927,23 @@ function validCrop(points){
   !touches(points[0],points[1],points[2],points[3])&&
   !touches(points[1],points[2],points[3],points[0])
 }
+// Where the photo sits inside the canvas, in CSS pixels. The margin keeps corner handles whole.
+function cropFrame(){
+ const {left,top,width,height}=cropView.getBoundingClientRect()
+ const photo=photoRotation(),margin=16
+ const scale=Math.max(0,Math.min((width-2*margin)/photo.width,(height-2*margin)/photo.height))
+ const w=photo.width*scale,h=photo.height*scale,x=(width-w)/2,y=(height-h)/2
+ return {left:left+x,top:top+y,x,y,width:w,height:h,viewWidth:width,viewHeight:height}
+}
 function drawCrop(){
  if(!cropSource)return
- const c=cropView.getContext('2d'),W=cropView.width,H=cropView.height
- const k=W/(cropView.getBoundingClientRect().width||W)
+ const frame=cropFrame(),k=Math.min(2,window.devicePixelRatio||1)
+ if(!frame.width||!frame.height)return
+ cropView.width=Math.round(frame.viewWidth*k)
+ cropView.height=Math.round(frame.viewHeight*k)
+ const c=cropView.getContext('2d'),W=frame.width*k,H=frame.height*k
  const points=cropPoints.map(([x,y])=>[x*W,y*H])
+ c.translate(frame.x*k,frame.y*k)
  renderAligned(c,W,H)
  c.beginPath();c.rect(0,0,W,H)
  points.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath()
@@ -954,17 +962,17 @@ function drawCrop(){
  c.lineWidth=3*k;c.strokeStyle='#42ffcb';c.stroke()
  for(const [x,y] of points){
   c.beginPath();c.arc(x,y,7*k,0,2*Math.PI)
-  c.fillStyle='#ffdb44';c.fill();c.lineWidth=2*k;c.strokeStyle='#10392c';c.stroke()
+  c.fillStyle='#ff8a00';c.fill();c.lineWidth=2*k;c.strokeStyle='#10392c';c.stroke()
  }
  const [,,width,height]=selectedPixels()
  $('cropSize').textContent=width+' × '+height+' px'
 }
 function cropPoint(e){
- const rect=cropView.getBoundingClientRect()
+ const rect=cropFrame()
  return [(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]
 }
 function cropHit([x,y]){
- const {width,height}=cropView.getBoundingClientRect()
+ const {width,height}=cropFrame()
  const p=[x*width,y*height],points=cropPoints.map(([u,v])=>[u*width,v*height])
  const distances=points.map(q=>D(p,q)),nearest=Math.min(...distances)
  if(nearest<=21)return [distances.indexOf(nearest)]
