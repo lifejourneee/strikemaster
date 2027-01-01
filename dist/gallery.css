@@ -95,6 +95,13 @@ body:has(#viewer[open]){overflow:hidden}
 #dragZones{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #dragZones>div{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:auto;touch-action:none;cursor:grab}
 #surface.playing #dragZones{visibility:hidden}
+#solutionNav{position:absolute;inset:0;pointer-events:none;z-index:1}
+#solutionNav button{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:56px;padding:0;border:0;border-radius:10px;background:#112b26d9;color:#ffdb44;font-size:26px;line-height:1;pointer-events:auto;touch-action:manipulation}
+#solutionNav button:disabled{opacity:.3;cursor:default}
+#prevSolution{left:4px}
+#nextSolution{right:4px}
+#solutionCount{position:absolute;top:6px;left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:999px;background:#112b26d9;color:#ffdb44;font:bold 12px Arial;font-variant-numeric:tabular-nums;white-space:nowrap}
+#surface.playing #solutionNav{visibility:hidden}
 @media (hover:none),(any-pointer:coarse){
  #board{max-height:54svh}
  #areaSize{touch-action:pan-y}

@@ -449,6 +449,7 @@ function paint(c,s){
  if(c===ctx){
   syncDragZones()
   $('showShots').disabled=!proj||!shots.length||!!coinDrag?.moved
+  updateSolutionNav()
  }
  let u=Math.min(w,h)/750
  c.lineCap='round';c.lineJoin='round'
@@ -659,7 +660,7 @@ function more(){
  shots.forEach((s,i)=>{
   let el=document.createElement('article')
   el.innerHTML='<button class="shot" aria-label="Open shot '+(i+1)+'"><canvas width="0" height="0"></canvas><span class="num">'+(i+1)+'</span><b>'+heading(s)+'</b><span class="info">'+describe(s)+'</span></button><button class="download">Save image ↓</button>'
-  el.firstChild.onclick=()=>viewShot(i)
+  el.firstChild.onclick=()=>openShotOnBoard(shots[i])
   el.lastChild.onclick=()=>saveShot(i)
   let cv=el.querySelector('canvas')
   cv.dataset.index=i
@@ -1133,6 +1134,51 @@ $('manual').onclick=()=>{
  $('result').innerHTML='<p>Aim past the front edge of your stripe before hitting a coin or cushion. A rebound can then bring the striker back. Drag the teal arrow or tap the photo to aim. Use the white dashed line through the striker to line it up with the wooden frame. Other dashed lines mark the rebound points. Tap a gold mark on the slider or select an angle below it. Tap a coin of your colour to lock the target. Tap it again to unlock.</p><p>From your seat, 0° points right, 90° forward, 180° left and 270° back. Nearest shot aligns to the closest calculated angle for this position.</p><p>Ideal rebounds only. The trace stops after three striker rebounds or the first obstacle on the coin path.</p>'
  updateBearing(shots[0]?.angle??90,true)
 }
+// Show a gallery shot on the live board with the striker and angle it was solved for.
+function openShotOnBoard(shot,scroll=true){
+ if(!shot)return
+ stopShot()
+ const previous=manual?restoreX:fixed
+ fixed=shot.x
+ if(manual)refreshAnglePosition()
+ else $('manual').onclick()
+ restoreX=previous
+ updateBearing(shot.angle,true)
+ if(scroll)board.scrollIntoView({block:'center',behavior:'smooth'})
+}
+// Step through every solution for the current coins, whatever the striker position.
+let solutionCache={key:'',list:[]}
+function allSolutions(){
+ const side=$('color').selectedIndex===0
+ const key=[stripe,bw,bh,side,focusCoin?.p.join(),...coins.map(o=>o.p.join()+o.dark)].join('|')
+ if(solutionCache.key!==key)solutionCache={key,list:solve(coins,side,null,focusCoin)}
+ return solutionCache.list
+}
+function solutionIndex(list){
+ const at=manual?{x:fixed,angle:bearing}:boardShot?.line?boardShot:null
+ if(at?.x==null)return -1
+ let index=-1,gap=.05
+ list.forEach((s,i)=>{
+  const diff=Math.abs(circleAngle(s.angle-at.angle+180)-180)
+  if(s.x===at.x&&diff<gap){index=i;gap=diff}
+ })
+ return index
+}
+function updateSolutionNav(){
+ const nav=$('solutionNav')
+ nav.hidden=!proj||editing||!!area
+ if(nav.hidden)return
+ const list=allSolutions(),i=solutionIndex(list)
+ $('prevSolution').disabled=i<0?!list.length:i<1
+ $('nextSolution').disabled=i<0?!list.length:i>=list.length-1
+ $('solutionCount').textContent=!list.length?'No solution':i<0?list.length+' solutions':(i+1)+' / '+list.length
+}
+function stepSolution(dir){
+ const list=allSolutions(),i=solutionIndex(list)
+ openShotOnBoard(list[i<0?(dir>0?0:list.length-1):i+dir],false)
+}
+$('prevSolution').onclick=()=>stepSolution(-1)
+$('nextSolution').onclick=()=>stepSolution(1)
 function updateBearing(a,now=false){
  bearing=a===360?360:circleAngle(a)
  if(now){drawAim();return}
