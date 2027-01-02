@@ -149,6 +149,7 @@ body:has(#cropDialog[open]){overflow:hidden}
 @media(max-width:400px){#cropDialog{padding:12px}#cropDialog button{font-size:13px;padding:12px 5px}}
 #cropDialog #autoSnip{background:#ff8a00;color:#112b26;border-color:#ff8a00;padding:9px 13px}#cropDialog #cropSize{font-size:12px}#cropDialog .flexrow:has(#autoSnip){gap:4px;margin:4px 0;flex-wrap:wrap}
 .photoTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
+.figureTitle{margin:0 0 10px;text-align:center;font:700 23px/1.2 Arial,sans-serif;letter-spacing:-1px;color:#fff}
 .photoTools #color{color:#18362e}
 .playerRow #drop{color:#52665d;margin:0;text-align:right}
 #realign{flex:none;background:#ff8a00;color:#112b26;padding:10px 12px;border:1px solid #ff8a00;font-size:13px}
