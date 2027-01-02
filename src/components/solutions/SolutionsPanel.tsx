@@ -1,4 +1,5 @@
 import { Layers, Play, Square, Crosshair } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { snapStart } from '@/engines/geometry/board'
 import { useGeometry } from '@/hooks/useGeometry'
@@ -22,6 +23,12 @@ export function SolutionsPanel() {
   const editing = useUiStore((s) => s.editing)
   const ready = useBoardStore((s) => !!s.corners && !s.area)
   const index = shots.length ? Math.min(selected, shots.length - 1) : -1
+  const list = useRef<HTMLOListElement>(null)
+
+  // Keep the selected card visible when moving with Back / Next.
+  useEffect(() => {
+    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [index, shots])
 
   const play = (i?: number) => {
     if (playing) return stopPlayback()
@@ -49,7 +56,7 @@ export function SolutionsPanel() {
       {empty ? (
         <p className="rounded-2xl bg-muted p-4 text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <ol className="max-h-[26rem] space-y-2 overflow-y-auto pr-1" aria-label="Shot solutions">
+        <ol ref={list} className="max-h-[26rem] space-y-2 overflow-y-auto pr-1" aria-label="Shot solutions">
           {shots.map((s, i) => (
             <li key={`${s.pi}-${s.x}-${s.seq.join('')}-${s.angle}`}>
               <SolutionCard index={i} shot={s} board={board} coins={coins} selected={i === index && !aimOn} onSelect={() => chooseSolution(i)} onPlay={() => play(i)} />

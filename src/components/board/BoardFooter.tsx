@@ -1,4 +1,5 @@
 import { Maximize2, Play, Target, ZoomIn, ZoomOut } from 'lucide-react'
+import { SolutionNav } from '@/components/solutions/SolutionNav'
 import { usePlayable } from '@/hooks/useShots'
 import { cn } from '@/lib/utils'
 import { startPlayback, stopPlayback } from '@/store/actions'
@@ -13,7 +14,9 @@ export function BoardFooter({ fullscreenTarget }: { fullscreenTarget: () => HTML
   const { playable, coin } = usePlayable()
   const ready = useBoardStore((s) => !!s.corners && !s.area)
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className="space-y-3">
+      <SolutionNav />
+      <div className="flex items-center justify-between gap-2">
       <span className="hidden w-28 sm:block" />
       <div className="flex rounded-full border bg-card p-1 shadow-sm" role="group" aria-label="View mode">
         <button
@@ -56,6 +59,7 @@ export function BoardFooter({ fullscreenTarget }: { fullscreenTarget: () => HTML
           <Maximize2 className="size-4" />
         </button>
       </div>
+    </div>
     </div>
   )
 }
